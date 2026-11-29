@@ -6,7 +6,7 @@ import {
 } from '../lib/cloudSyncQueue.js'
 
 const DB_NAME = 'avaluapro-v2'
-const DB_VERSION = 17
+const DB_VERSION = 18
 const TUTORING_COORDINATION_CACHE_STORE = 'tutoringCoordinationCache'
 const TUTORING_COORDINATION_STATE_CACHE_STORE = 'tutoringCoordinationStateCache'
 const TUTORING_COORDINATION_OUTBOX_STORE = 'tutoringCoordinationOutbox'
@@ -24,6 +24,7 @@ const INDEXES = {
   behaviorEvents: ['classId', 'studentId'],
   agendaNotes: ['classId', 'studentId'],
   tutorialRecords: ['classId', 'studentId', 'type'],
+  tutorialSemesterReports: ['classId', 'studentId', 'schoolYear', 'semester'],
   tutorialMarks: ['classId', 'studentId', 'subject', 'criterionKey'],
   tutorialRelations: ['classId', 'sourceStudentId', 'targetStudentId', 'type'],
   tutorialGroupSets: ['classId', 'strategy'],

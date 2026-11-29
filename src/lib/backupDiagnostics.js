@@ -13,6 +13,7 @@ const IMPORTANT_COLLECTIONS = [
   ['behaviorEvents', 'comportament'],
   ['agendaNotes', 'anotacions'],
   ['tutorialRecords', 'registres de tutoria'],
+  ['tutorialSemesterReports', 'informes semestrals'],
   ['tutorialRelations', 'relacions tutorials'],
   ['tutorialGroupSets', 'versions de grups'],
   ['tutorialSociogramLayouts', 'mapes de sociograma'],

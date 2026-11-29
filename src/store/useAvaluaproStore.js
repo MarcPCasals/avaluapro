@@ -30,6 +30,7 @@ import {
   saveDataset,
   saveReconciledDatasetWithCloudQueue,
 } from '../db/indexedDb'
+import { prepareSemesterReportVersion } from '../features/tutoring/semesterReports/semesterReport.js'
 import { COLLECTIONS, EMPTY_DATASET, seedDataset } from '../data/seedData'
 import { clearPlanningLocalData } from '../data/local/planningIndexedDb'
 import { clearSharedPlanningRepository } from '../data/planningRepository'
@@ -1617,6 +1618,7 @@ function getSharedTutoringDatasetForClass(state, classId) {
   return {
     students,
     agendaNotes,
+    tutorialSemesterReports: (state.tutorialSemesterReports || []).filter(report => report.classId === classId || studentIds.has(report.studentId)),
     tutorialRecords: state.tutorialRecords.filter(
       (record) => record.classId === classId || studentIds.has(record.studentId),
     ),
@@ -1675,6 +1677,7 @@ function mapSharedTutoringDatasetToClass(sharedCollections = {}, classId, roster
   return {
     students: (sharedCollections.students || []).map((student) => ({ ...student, classId: rosterClassId })),
     agendaNotes: (sharedCollections.agendaNotes || []).map((note) => ({ ...note, classId })),
+    tutorialSemesterReports: (sharedCollections.tutorialSemesterReports || []).map(report => ({ ...report, classId })),
     tutorialRecords: (sharedCollections.tutorialRecords || []).map((record) => ({ ...record, classId })),
     tutorialMarks: (sharedCollections.tutorialMarks || []).map((mark) => ({ ...mark, classId })),
     tutorialRelations: (sharedCollections.tutorialRelations || []).map((relation) => ({ ...relation, classId })),
@@ -1803,6 +1806,7 @@ function parseBackupDataset(backup) {
       if (
         (collection === 'seatingCharts' ||
           collection === 'tutorialRecords' ||
+          collection === 'tutorialSemesterReports' ||
           collection === 'tutorialMarks' ||
           collection === 'tutorialRelations' ||
           collection === 'tutorialGroupSets' ||
@@ -3062,6 +3066,7 @@ export const useAvaluaproStore = create((set, get) => ({
         (event) => event.classId !== classId && !studentIds.has(event.studentId),
       ),
       agendaNotes: state.agendaNotes.filter((note) => note.classId !== classId && !studentIds.has(note.studentId)),
+      tutorialSemesterReports: (state.tutorialSemesterReports || []).filter(report => report.classId !== classId && !studentIds.has(report.studentId)),
       tutorialRecords: state.tutorialRecords.filter(
         (record) => record.classId !== classId && !studentIds.has(record.studentId),
       ),
@@ -4353,6 +4358,7 @@ export const useAvaluaproStore = create((set, get) => ({
         tutorialGroupSets: mergeSharedRows(current.tutorialGroupSets, mappedDataset.tutorialGroupSets),
         tutorialMarks: mergeSharedRows(current.tutorialMarks, mappedDataset.tutorialMarks),
         tutorialRecords: mergeSharedRows(current.tutorialRecords, mappedDataset.tutorialRecords),
+        tutorialSemesterReports: mergeSharedRows(current.tutorialSemesterReports, mappedDataset.tutorialSemesterReports),
         tutorialRelations: mergeSharedRows(current.tutorialRelations, mappedDataset.tutorialRelations),
         sociometricSurveys: mergeSharedSociometricSurveys(
           current.sociometricSurveys,
@@ -4435,6 +4441,21 @@ export const useAvaluaproStore = create((set, get) => ({
       }))
       throw error
     }
+  },
+
+  saveTutorialSemesterReports: async (drafts) => {
+    if (!Array.isArray(drafts) || !drafts.length) throw new Error('No hi ha informes per guardar.')
+    const state = get()
+    const versions = []
+    for (const draft of drafts) {
+      const tutorialClass = state.classes.find(item => item.id === draft.classId)
+      if (!tutorialClass || !state.students.some(item => item.id === draft.studentId && item.classId === (tutorialClass.tutorialLinkedClassId || tutorialClass.id))) throw new Error('L’alumne no pertany a aquesta tutoria.')
+      versions.push(prepareSemesterReportVersion(draft, [...(state.tutorialSemesterReports || []), ...versions], createId('semreport')))
+    }
+    // Només afegim documents nous: cap edició posterior de notes modifica una versió guardada.
+    set(current => ({ tutorialSemesterReports: [...(current.tutorialSemesterReports || []), ...versions] }))
+    await persistCollections(set, get, ['tutorialSemesterReports'], { throwOnError: true })
+    return versions
   },
 
   addTutorialRecord: async ({
@@ -6154,6 +6175,7 @@ export const useAvaluaproStore = create((set, get) => ({
       ...state.studentAntecedents
         .filter((antecedent) => antecedent.studentId === studentId)
         .map((row) => ['studentAntecedents', row]),
+      ...(state.tutorialSemesterReports || []).filter(report => report.studentId === studentId).map(row => ['tutorialSemesterReports', row]),
       ...state.tutorialRecords
         .filter((record) => record.studentId === studentId)
         .map((row) => ['tutorialRecords', row]),
@@ -6181,6 +6203,7 @@ export const useAvaluaproStore = create((set, get) => ({
       agendaNotes: current.agendaNotes.filter((note) => note.studentId !== studentId),
       studentAntecedents: current.studentAntecedents.filter((antecedent) => antecedent.studentId !== studentId),
       tutorialRecords: current.tutorialRecords.filter((record) => record.studentId !== studentId),
+      tutorialSemesterReports: (current.tutorialSemesterReports || []).filter(report => report.studentId !== studentId),
       tutorialMarks: current.tutorialMarks.filter((mark) => mark.studentId !== studentId),
       tutorialRelations: current.tutorialRelations.filter(
         (relation) => relation.sourceStudentId !== studentId && relation.targetStudentId !== studentId,
@@ -6253,6 +6276,7 @@ export const useAvaluaproStore = create((set, get) => ({
       'agendaNotes',
       'studentAntecedents',
       'tutorialRecords',
+      'tutorialSemesterReports',
       'tutorialMarks',
       'tutorialRelations',
       'tutorialGroupSets',

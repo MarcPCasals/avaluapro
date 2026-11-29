@@ -1,0 +1,108 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import { semesterFixture as fixture } from '../assistencia/src/semesterReportsSynthetic.js'
+import { buildSemesterReport, compareSemesterReports, defaultReportConfig, findPreviousSemesterReport, gradeDistribution, prepareSemesterReportVersion, validateReportConfig } from '../src/features/tutoring/semesterReports/semesterReport.js'
+import { createSemesterReportsPdf } from '../src/features/tutoring/semesterReports/semesterReportPdf.js'
+const config = { ...defaultReportConfig(new Date('2026-11-29T12:00:00Z')), tutors: 'Tutors ficticis', selectedRecordIds: ['r1', 'r4'] }
+const make = (data = fixture, overrides = {}) => buildSemesterReport({ data, student: data.students[0], tutorialClass: data.classes[0], config: { ...config, ...overrides }, savedAt: '2026-11-29T12:00:00Z' })
+
+test('totes les competències, pendents, modificades i exempcions tenen representació explícita', () => {
+  const report = make()
+  assert.ok(report.academics.length > 40)
+  assert.equal(report.academics.find(row => row.key === 'Català__c2').modified, true)
+  assert.equal(report.academics.find(row => row.key === 'Català__c2').grade, 'B')
+  assert.ok(report.academics.filter(row => row.subject === 'Música').every(row => row.exempt && !row.grade))
+  assert.deepEqual(report.distribution.counts, { A: 1, B: 1, C: 1, D: 1 })
+  assert.equal(report.distribution.na, 1)
+  assert.equal(report.distribution.percentages.A, 25)
+})
+test('una modificació sense nota no inventa una D i els antecedents no esdevenen notes del semestre', () => {
+  const data = structuredClone(fixture); data.tutorialMarks = []; data.studentAntecedents = [{ studentId: data.students[0].id, lastLookGrade: 'A' }]
+  const report = make(data)
+  assert.equal(report.academics.find(row => row.key === 'Català__c2').grade, '')
+  assert.equal(report.distribution.total, 0)
+})
+test('notes d’altres alumnes o tutories no s’incorporen', () => {
+  const data = structuredClone(fixture); data.tutorialMarks.push({ ...data.tutorialMarks[0], classId: 'other', value: 'A' })
+  assert.equal(make(data).academics.find(row => row.key === 'Català__c1').grade, 'C')
+})
+test('formatget buit i NA o exempcions no generen percentatges falsos', () => {
+  const d = gradeDistribution([{ grade: 'NA' }, { grade: 'A', exempt: true }, { grade: '' }])
+  assert.equal(d.total, 0); assert.deepEqual(d.percentages, { A: 0, B: 0, C: 0, D: 0 })
+  assert.equal(d.pending, 1); assert.equal(d.exempt, 1); assert.equal(d.na, 1)
+})
+test('el seguiment es limita al període i les evidències són seleccionades explícitament', () => {
+  const report = make()
+  assert.equal(report.tracking.counts.agenda, 2); assert.equal(report.tracking.agendaBehavior, 1); assert.equal(report.tracking.automaticIncidents, 1)
+  assert.deepEqual(report.tracking.evidence.map(row => row.id), ['r1', 'r4'])
+  assert.equal(make(fixture, { startDate: '2026-11-01' }).tracking.counts.agenda, 0)
+  assert.equal(make().tracking.bySubject[0].consistency, 75)
+  assert.equal(make().tracking.absenceHours, 1)
+})
+test('síntesi amb tacte, companys positius inclosos i cap nom procedent d’incompatibilitats', () => {
+  const social = make().social
+  assert.doesNotMatch(social.reading, /rebutjat|aïllat|rebuig/i)
+  assert.deepEqual(social.positivePeers.map(item => item.name), ['Alumne fictici 02'])
+  assert.doesNotMatch(JSON.stringify(social), /Alumne fictici 03/)
+  assert.equal(make(fixture, { showPositiveNames: false }).social.positivePeers.length, 0)
+})
+test('sense vincles registrats indica informació insuficient', () => {
+  const report = make({ ...fixture, tutorialRelations: [] })
+  assert.equal(report.social.hasData, false); assert.match(report.social.reading, /no és suficient/)
+})
+test('un moment sociomètric posterior al tall no es fa servir', () => {
+  const moment = { classId: fixture.classes[0].id, capturedAt: '2027-01-01', relationsSnapshot: [], label: 'Futur' }
+  assert.doesNotMatch(make({ ...fixture, tutorialSociometricMoments: [moment] }).social.source, /Futur/)
+})
+test('una versió guardada no canvia en editar les notes, els comentaris ni les dades originals', () => {
+  const report = make(), saved = prepareSemesterReportVersion(report, [], 'v1')
+  report.academics[0].grade = 'D'; report.social.positivePeers[0].name = 'Canvi'
+  assert.equal(saved.academics[0].grade, 'C'); assert.equal(saved.social.positivePeers[0].name, 'Alumne fictici 02')
+  assert.equal(prepareSemesterReportVersion(make(), [saved], 'v2').version, 2)
+})
+test('el segon semestre compara amb el primer del mateix alumne, curs i tutoria', () => {
+  const previous = prepareSemesterReportVersion(make(), [], 'v1')
+  const data = structuredClone(fixture); data.tutorialSemesterReports = [previous]; data.tutorialMarks[0].value = 'A'
+  const current = make(data, { semester: 2, startDate: '2027-02-01', endDate: '2027-05-20', meetingDate: '2027-05-21' })
+  assert.equal(current.comparison.previousId, 'v1'); assert.equal(current.comparison.improved, 1)
+  assert.equal(current.comparison.rows.find(row => row.key === 'Català__c1').status, 'Millora')
+  assert.equal(findPreviousSemesterReport([{ ...previous, schoolYear: '2025-2026' }], current), null)
+})
+test('prioritza un tancament del primer semestre i no compara canvis de modificació o exempció', () => {
+  const previous = prepareSemesterReportVersion(make(), [], 'v1')
+  const current = { ...make(), semester: 2 }; current.academics[0].modified = true
+  assert.equal(compareSemesterReports(previous, current).rows[0].status, 'Canvi de modificació o exempció')
+  assert.equal(findPreviousSemesterReport([previous, { ...previous, id: 'end', moment: 'end', savedAt: '2026-01-01' }], current).id, 'end')
+})
+test('validació de dates i curs abans de generar o guardar', () => {
+  assert.throws(() => validateReportConfig({ ...config, startDate: '2027-01-01' }), /data inicial/)
+  assert.throws(() => validateReportConfig({ ...config, schoolYear: '2026-2028' }), /format/)
+  assert.throws(() => prepareSemesterReportVersion({ ...make(), schemaVersion: 4 }, [], 'bad'), /format vàlid/)
+})
+test('PDF A4 real amb signatures surant al final i sense dades internes de rebuig', async () => {
+  const doc = await createSemesterReportsPdf([prepareSemesterReportVersion(make(), [], 'v1')])
+  assert.equal(Math.round(doc.internal.pageSize.getWidth()), 210)
+  assert.ok(doc.getNumberOfPages() >= 3)
+  const pdf = doc.internal.pages.flat().join('\n')
+  assert.match(pdf, /ACORDS I SIGNATURES/); assert.match(pdf, /Pares \/ tutors legals/)
+  assert.doesNotMatch(pdf, /Alumne fictici 03|Rebutjat|rebuigs rebuts/)
+})
+
+test('les notes vinculades reconeixen el codi i respecten el semestre seleccionat', () => {
+  const data = structuredClone(fixture); data.tutorialMarks = []
+  data.semesters = [{ id: 's1', classId: 'semester-class', order: 1 }, { id: 's2', classId: 'semester-class', order: 2 }]
+  data.uts = [{ id: 'ut1', classId: 'semester-class', semesterId: 's1', order: 1 }, { id: 'ut2', classId: 'semester-class', semesterId: 's2', order: 1 }]
+  data.competencies = [{ id: 'c1', utId: 'ut1', name: 'C1: Nom personalitzat' }, { id: 'c2', utId: 'ut2', name: 'C1: Nom personalitzat' }]
+  data.criteria = [{ id: 'ca1', competencyId: 'c1' }, { id: 'ca2', competencyId: 'c2' }]
+  data.marks = [{ studentId: data.students[0].id, criterionId: 'ca1', value: 'B' }, { studentId: data.students[0].id, criterionId: 'ca2', value: 'A' }]
+  assert.equal(make(data).academics.find(row => row.key === 'Matemàtiques__c1').grade, 'B')
+  assert.equal(make(data, {semester:2}).academics.find(row => row.key === 'Matemàtiques__c1').grade, 'A')
+})
+test('permet seleccionar un moment sociomètric guardat i no llegeix els vincles actuals en aquest cas', () => {
+  const data = { ...fixture, tutorialSociometricMoments: [{ id:'moment1', classId:fixture.classes[0].id, capturedAt:'2026-10-01', label:'Moment fictici', studentIds:fixture.students.map(item=>item.id), relationsSnapshot:[] }] }
+  const report = make(data, {socialMomentId:'moment1'})
+  assert.equal(report.social.hasData,false); assert.match(report.social.source,/Moment fictici/)
+})
+test('no accepta dates impossibles', () => {
+  assert.throws(()=>validateReportConfig({...config,meetingDate:'2026-02-31'}),/dates/)
+})

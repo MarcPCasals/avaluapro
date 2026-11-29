@@ -34,6 +34,7 @@ export const CLOUD_COLLECTION_LABELS = {
   behaviorEvents: 'comportament',
   agendaNotes: 'anotacions i recordatoris',
   tutorialRecords: 'registres de tutoria',
+  tutorialSemesterReports: 'versions d’informes semestrals',
   tutorialMarks: 'notes de tutoria',
   tutorialRelations: 'relacions tutorials',
   tutorialGroupSets: 'versions de grups',

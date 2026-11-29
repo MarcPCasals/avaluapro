@@ -1358,3 +1358,14 @@ describe('Internal messaging', () => {
     await assertFails(deleteDoc(doc(adminDb, 'internalAnnouncements', 'announcement-1')))
   })
 })
+
+
+test('les versions semestrals són accessibles pels tutors membres i privades per a tercers', async () => {
+  const report = { id: 'sem-1', classId: 'class-1', studentId: 'student-1', schemaVersion: 1, semester: 1, schoolYear: '2026-2027', academics: [], sharedUpdatedAt: '2026-11-29T12:00:00Z' }
+  const ref = user => doc(authDb(user), 'tutoringSpaces', SPACE_ID, 'tutorialSemesterReports', report.id)
+  await assertSucceeds(setDoc(ref(OWNER), report))
+  await assertSucceeds(getDoc(ref(COTUTOR)))
+  await assertFails(getDoc(ref(THIRD)))
+  await assertFails(setDoc(ref(THIRD), report))
+  await assertFails(getDoc(doc(testEnv.unauthenticatedContext().firestore(), 'tutoringSpaces', SPACE_ID, 'tutorialSemesterReports', report.id)))
+})

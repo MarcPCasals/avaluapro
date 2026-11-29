@@ -141,6 +141,7 @@ service cloud.firestore {
         'tutorialGroupSets',
         'tutorialMarks',
         'tutorialRecords',
+        'tutorialSemesterReports',
         'tutorialRelations',
         'tutorialSeatingPlans',
         'tutorialSociogramLayouts',

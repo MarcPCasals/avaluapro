@@ -13,6 +13,7 @@ export const COLLECTIONS = [
   'behaviorEvents',
   'agendaNotes',
   'tutorialRecords',
+  'tutorialSemesterReports',
   'tutorialMarks',
   'tutorialRelations',
   'tutorialGroupSets',

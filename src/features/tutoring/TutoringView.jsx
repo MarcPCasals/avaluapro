@@ -1,4 +1,5 @@
 import './doipEditor.css'
+import { SemesterReportsWorkspace } from './semesterReports/SemesterReportsWorkspace'
 import { SEATING_SCOPES, getActiveSeatingPlans } from './activeSeatingPlans'
 import { useSearchNavigation } from '../search/useSearchNavigation'
 import { openGroupRosterExport } from './groupRosterExport.js'
@@ -128,6 +129,7 @@ const TUTORING_CHANGE_LABELS = {
   tutorialGroupSets: 'grups cooperatius',
   tutorialMarks: 'avaluació tutorial',
   tutorialRecords: 'registre tutorial',
+  tutorialSemesterReports: 'informes semestrals',
   tutorialRelations: 'relacions',
   tutorialSeatingPlans: 'plànol de l’aula',
   tutorialSociogramLayouts: 'sociograma',
@@ -4705,6 +4707,9 @@ export function TutoringView() {
   const criteria = useAvaluaproStore((state) => state.criteria)
   const semesters = useAvaluaproStore((state) => state.semesters)
   const uts = useAvaluaproStore((state) => state.uts)
+  const [semesterReportsOpen, setSemesterReportsOpen] = useState(false)
+  const tutorialSemesterReports = useAvaluaproStore(state => state.tutorialSemesterReports)
+  const saveTutorialSemesterReports = useAvaluaproStore(state => state.saveTutorialSemesterReports)
   const tutorialRecords = useAvaluaproStore((state) => state.tutorialRecords)
   const tutorialMarks = useAvaluaproStore((state) => state.tutorialMarks)
   const studentAntecedents = useAvaluaproStore((state) => state.studentAntecedents)
@@ -13390,6 +13395,10 @@ export function TutoringView() {
               <h2>Informes tutorials</h2>
             </div>
             <p>Revisa la síntesi de cada alumne, completa el comentari del tutor i prepara el PDF tutorial.</p>
+            <section className="semester-entry">
+              <div><h3>Informe semestral · Reunió amb la família</h3><p>Notes per competència, formatget, seguiment, vincles positius i acords amb signatures. Conserva versions per comparar semestres.</p></div>
+              <button type="button" className="primary-action" disabled={!classStudents.length} onClick={() => setSemesterReportsOpen(true)}><FileDown size={18} />Preparar informe semestral</button>
+            </section>
             <label className="tutorial-report-search">
               <Search size={17} />
               <input
@@ -13488,6 +13497,12 @@ export function TutoringView() {
             </div>
           </section>
         )
+      )}
+
+      {semesterReportsOpen && (
+        <Modal title="Informe semestral · Reunió amb la família" size="xl" panelClassName="semester-report-panel" onClose={() => setSemesterReportsOpen(false)}>
+          <SemesterReportsWorkspace key={activeClassId} data={useAvaluaproStore.getState()} getData={() => useAvaluaproStore.getState()} tutorialClass={activeClass} students={classStudents} reports={tutorialSemesterReports} onSaveReports={saveTutorialSemesterReports} />
+        </Modal>
       )}
 
       {selectedTutorialProfile && (

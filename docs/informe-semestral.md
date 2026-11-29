@@ -1,0 +1,31 @@
+# Informe semestral per a reunions familiars
+
+A **Tutoria → Informes tutorials → Preparar informe semestral** es pot generar un document individual o un PDF conjunt de tot el grup. La descàrrega és un PDF A4 generat localment al navegador, amb numeració independent per alumne i una pàgina final amb espai manuscrit per a acords i quatre signatures (pares/tutors legals, alumne, tutor i cotutor).
+
+## Dades i revisió
+
+- Notes de totes les competències del currículum tutorial, agrupades per àrees i assignatures. Es prioritzen les notes tutorials; la matèria vinculada utilitza l’última UT disponible fins al semestre seleccionat. Els antecedents no s’utilitzen com a notes del semestre.
+- Percentatges A/B/C/D sobre competències amb aquestes qualificacions. NA, pendents i exempcions s’informen separadament. Una modificació sense nota no es converteix en D.
+- Modificacions per competència i exempcions d’assignatura (el model vigent és per assignatura completa).
+- Síntesi social descriptiva, amb tacte i sense categories ni recomptes de rebuig. Per defecte pot incloure noms de companys amb vincles positius; es poden ocultar. Es pot triar un moment sociomètric guardat o les relacions actuals disponibles, i substituir la síntesi per una valoració pròpia.
+- Recomptes tutorials dins del període, distinció treball/comportament i fulls per acumulació. Els textos qualitatius només es publiquen al document si el tutor els selecciona.
+- Constància de tasques de la classe vinculada i resums rebuts amb notes (aquests últims indiquen que el període és el del docent emissor). Assistència limitada a les classes vinculades disponibles.
+
+La data de tall filtra seguiment i moments; no reconstrueix qualificacions antigues sobreescrites. Per recuperar una reunió anterior cal obrir la versió guardada. No es fa cap petició a serveis d’IA per redactar els textos.
+
+## Versions i comparació
+
+Cada guardat afegeix un document a `tutorialSemesterReports`, amb dades independents dels registres vius. IndexedDB (versió 18), còpies de seguretat, cua de sincronització i cotutoria inclouen aquesta col·lecció. No s’actualitzen versions anteriors quan canvien notes o registres. La supressió de l’alumne o classe elimina els informes corresponents.
+
+Al segon semestre es tria l’últim tancament del primer semestre del mateix curs, alumne i tutoria; en absència de tancament es tria l’últim seguiment. Es mostren distribució, evolució de competències comparables, síntesis anteriors i acords escrits preparats. Les competències amb canvis de modificació o exempció no es tracten com una pujada/baixada ordinària.
+
+Els acords manuscrits no s’incorporen automàticament a l’aplicació. Es poden deixar els acords preparats per escrit abans de guardar la versió.
+
+## Validació segura
+
+- `node --test tests/semester-report.test.js tests/semester-report-store.test.js`
+- `npm run test:rules` (emulador)
+- `npm run test:assistance-boundary`
+- `npm run dev:assistance`, obrir només l’origen indicat amb `?semester-reports-demo`.
+
+La demostració usa dades explícitament fictícies i versions només en memòria. La verificació autenticada amb dades reals correspon a Marc.
