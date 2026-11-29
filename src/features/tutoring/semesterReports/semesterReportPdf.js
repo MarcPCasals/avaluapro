@@ -5,13 +5,44 @@ export function compactReportContent(report) {
   const peers = report.social.positivePeers
   const names = peers.slice(0, 3).map(peer => `${peer.name} (${peer.work ? 'treball' : 'afinitat'})`).join('; ')
   const tracking = report.tracking
-  const habits = tracking.bySubject.map(item => `${item.subject}: ${item.consistency}% (${item.done} fetes, ${item.late} incompletes, ${item.missing} no fetes)`).join('; ')
-  const evidence = tracking.evidence.map(item => `${reportDateLabel(item.date)}: ${item.note}`).join(' · ')
+  const counts = tracking.counts || {}
+  const parts = []
+  if (counts.agenda > 0) {
+    const kinds = [tracking.agendaWork > 0 && `${tracking.agendaWork} de treball`, tracking.agendaBehavior > 0 && `${tracking.agendaBehavior} de comportament`].filter(Boolean)
+    parts.push(`${counts.agenda} ${counts.agenda === 1 ? 'nota' : 'notes'} a l’agenda${kinds.length ? ` (${kinds.join(' i ')})` : ''}.`)
+  }
+  if (counts.incident > 0) parts.push(`${counts.incident} ${counts.incident === 1 ? 'full d’incidents' : 'fulls d’incidents'}${tracking.automaticIncidents > 0 ? ` (${tracking.automaticIncidents} per acumulació de notes)` : ''}.`)
+  for (const [type, singular, plural] of [
+    ['classroom-expulsion', 'expulsió d’aula', 'expulsions d’aula'],
+    ['center-expulsion', 'expulsió de centre', 'expulsions de centre'],
+    ['doip', 'actuació de l’equip educatiu', 'actuacions de l’equip educatiu'],
+  ]) if (counts[type] > 0) parts.push(`${counts[type]} ${counts[type] === 1 ? singular : plural}.`)
+  if (tracking.absenceCount > 0 || tracking.absenceHours > 0) parts.push(`Absències registrades: ${tracking.absenceCount > 0 ? tracking.absenceCount : ''}${tracking.absenceHours > 0 ? ` (${tracking.absenceHours} h)` : ''}, limitades a les classes disponibles.`)
+  const habits = (tracking.bySubject || []).map(item => {
+    const statuses = [item.done > 0 && `${item.done} fetes`, item.late > 0 && `${item.late} incompletes`, item.missing > 0 && `${item.missing} no fetes`].filter(Boolean)
+    return statuses.length ? `${item.subject}: ${item.consistency}% (${statuses.join(', ')})` : ''
+  }).filter(Boolean).join('; ')
+  const evidence = (tracking.evidence || []).filter(item => item.note?.trim()).map(item => `${reportDateLabel(item.date)}: ${item.note}`).join(' · ')
+  if (habits) parts.push(`Constància: ${habits}.`)
+  if (evidence) parts.push(`Informacions seleccionades: ${evidence}`)
   return {
     peers: names ? `Vincles positius per contrastar: ${names}${peers.length > 3 ? `; i ${peers.length - 3} més` : ''}.` : '',
-    tracking: `${tracking.summary} Absències registrades: ${tracking.absenceCount} (${tracking.absenceHours} h), limitades a les classes disponibles.${habits ? ` Constància: ${habits}.` : ''}${evidence ? ` Informacions seleccionades: ${evidence}` : ''}`,
+    tracking: parts.join(' '),
     comparison: report.comparison ? `${report.comparison.improved} competències milloren, ${report.comparison.stable} es mantenen i ${report.comparison.declined} baixen. Primer semestre → actual: ${['A','B','C','D'].map(g => `${g} ${report.comparison.distribution.percentages[g]}% → ${report.distribution.percentages[g]}%`).join(' · ')}. Només competències amb notes i situacions comparables.` : 'Encara no hi ha una versió guardada del primer semestre del mateix curs amb què comparar.',
   }
+}
+// La previsualització i el PDF recuperen el mateix espai per als acords.
+export function compactReportLayout(report, content = compactReportContent(report)) {
+  let cursor = 137
+  const tracking = content.tracking ? { top: cursor, height: 23 } : null
+  if (tracking) cursor += tracking.height
+  const comment = report.comment?.trim() ? { top: cursor, height: 17 } : null
+  if (comment) cursor += comment.height
+  const comparison = report.semester === 2 ? { top: cursor, height: 19 } : null
+  if (comparison) cursor += comparison.height
+  const agreementsTop = cursor + 2
+  const writingTop = agreementsTop + (report.agreements?.trim() ? 16 : 9)
+  return { tracking, comment, comparison, agreementsTop, writingTop, writingBottom: 251, groupHeight: (251 - writingTop) / 3 }
 }
 export async function createSemesterReportsPdf(reports) {
   if (!reports.length) throw new Error('No hi ha informes per descarregar.')
@@ -41,7 +72,7 @@ export async function createSemesterReportsPdf(reports) {
   }
   reports.forEach((report, index) => {
     if (index) doc.addPage()
-    const c = compactReportContent(report), d = report.distribution
+    const c = compactReportContent(report), d = report.distribution, layout = compactReportLayout(report, c)
     fit('AVALUAPRO · INFORME SEMESTRAL · REUNIÓ AMB LA FAMÍLIA', left, 13, width, 1, 8, true)
     fit(report.studentName, left, 20, width, 1, 14, true)
     fit(`${report.className} · Curs ${report.schoolYear} · ${report.semester === 1 ? 'Primer' : 'Segon'} semestre · ${report.moment === 'end' ? 'Tancament' : 'Mitjan semestre'}`, left, 25, width, 1, 8)
@@ -90,14 +121,27 @@ export async function createSemesterReportsPdf(reports) {
     heading('Vincles, participació i benestar al grup', 110)
     fit(report.social.reading, left, 116, width, 3, 8.2)
     fit(c.peers, left, 127, width, 2, 8)
-    heading('Seguiment tutorial i hàbits', 139)
-    fit(c.tracking, left, 145, width, 7, 8)
-    heading('Valoració del tutor', 173)
-    fit(report.comment || 'A completar durant la reunió.', left, 179, width, 4, 8)
-    if (report.semester === 2) { heading('Progressió respecte al primer semestre', 196); fit(c.comparison, left, 202, width, 3, 7.7) }
-    heading('Acords de la reunió · responsables i termini', 216)
-    fit(report.agreements || '', left, 222, width, 2, 8)
-    ;['Alumne:', 'Família:', 'Tutors / centre:'].forEach((label,i)=>{const yy=233+i*8;fit(label,left,yy,29,1,8,true);doc.setDrawColor(167,183,187);doc.line(42,yy+1,198,yy+1)})
+    if (layout.tracking) {
+      heading('Seguiment tutorial i hàbits', layout.tracking.top + 2)
+      fit(c.tracking, left, layout.tracking.top + 8, width, 5, 8)
+    }
+    if (layout.comment) {
+      heading('Valoració del tutor', layout.comment.top + 2)
+      fit(report.comment, left, layout.comment.top + 8, width, 2, 8)
+    }
+    if (layout.comparison) {
+      heading('Progressió respecte al primer semestre', layout.comparison.top + 2)
+      fit(c.comparison, left, layout.comparison.top + 8, width, 3, 7.7)
+    }
+    heading('Acords de la reunió · responsables i termini', layout.agreementsTop)
+    if (report.agreements?.trim()) fit(report.agreements, left, layout.agreementsTop + 6, width, 2, 8)
+    ;['Alumne:', 'Família:', 'Tutors / centre:'].forEach((label, i) => {
+      const yy = layout.writingTop + i * layout.groupHeight
+      fit(label, left, yy + 2, 29, 1, 8, true)
+      doc.setDrawColor(167, 183, 187)
+      const lines = Math.max(1, Math.floor(layout.groupHeight / 7))
+      for (let line = 0; line < lines; line++) doc.line(42, yy + 3 + line * 7, 198, yy + 3 + line * 7)
+    })
     fit(`Revisió dels acords: ${report.reviewDate ? reportDateLabel(report.reviewDate) : '________________'} · Data: ${reportDateLabel(report.meetingDate)}`, left, 257, width, 1, 8)
     ;['Pares / tutors legals','Alumne','Tutor/a','Cotutor/a'].forEach((label,i)=>{const xx=left+i*47;doc.setDrawColor(129,149,155);doc.line(xx,273,xx+43,273);fit(label,xx,278,44,1,7.5)})
     fit(`AvaluaPro · v${report.version || 'en preparació'} · ${reportDateLabel(report.savedAt.slice(0,10))} · Síntesi per a la reunió; detall i versions a Informes tutorials.`,left,289,width,1,6.5)

@@ -22,6 +22,27 @@ function sameCompetency(a, b) {
   return normalize(a) === normalize(b) || Boolean(code(a) && code(a) === code(b))
 }
 export const reportDateLabel = value => /^\d{4}-\d{2}-\d{2}$/.test(value || '') ? value.split('-').reverse().join('/') : '—'
+export function getSemesterReportTutors(data, tutorialClass) {
+  const space = (data.cloud?.sharedTutoringSpaces || []).find(item => item.id === tutorialClass.sharedTutoringSpaceId)
+  const user = data.cloud?.user
+  const normalize = value => String(value || '').trim().toLowerCase()
+  const userEmail = normalize(user?.email)
+  const ownerEmail = normalize(space?.ownerEmailLower)
+  const emails = [...new Set((space?.memberEmails || tutorialClass.sharedTutoringMemberEmails || []).map(normalize).filter(Boolean))]
+  if (!emails.length && !tutorialClass.sharedTutoringSpaceId && userEmail) emails.push(userEmail)
+  // Els convidats encara sense vinculació no es presenten com a tutors confirmats.
+  const linked = emails.filter(email => {
+    const member = space?.members?.find(item => normalize(item.emailLower || item.email) === email)
+    return !member || Boolean(member.uid) || email === userEmail || email === ownerEmail
+  })
+  linked.sort((a, b) => Number(b === ownerEmail) - Number(a === ownerEmail))
+  return linked.map(email => {
+    const member = space?.members?.find(item => normalize(item.emailLower || item.email) === email)
+    const author = (data.tutorialRecords || []).filter(item => item.classId === tutorialClass.id && normalize(item.authorEmail) === email && item.authorName?.trim())
+      .sort((a, b) => String(b.updatedAt || b.createdAt || b.date || '').localeCompare(String(a.updatedAt || a.createdAt || a.date || '')))[0]
+    return (email === userEmail ? user?.displayName : '') || member?.displayName || member?.name || author?.authorName || email
+  }).join(' · ')
+}
 export function defaultReportConfig(now = new Date()) {
   const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Andorra', year: 'numeric', month: '2-digit', day: '2-digit' }).format(now)
   const month = Number(today.slice(5, 7)), year = Number(today.slice(0, 4))

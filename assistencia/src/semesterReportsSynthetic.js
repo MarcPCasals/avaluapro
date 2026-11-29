@@ -1,5 +1,6 @@
 export const semesterFixture = {
-  classes: [{ id: 'semester-tutoring', name: 'Tutoria fictícia 2n A', subject: 'Tutoria', tutorialLinkedClassId: 'semester-class' }, { id: 'semester-class', name: 'Grup fictici 2n A', subject: 'Matemàtiques' }],
+  cloud: { user: { uid:'synthetic-owner', email:'owner@example.invalid', displayName:'Tutor fictici' }, sharedTutoringSpaces:[{ id:'synthetic-tutoring-space', ownerEmailLower:'owner@example.invalid', memberEmails:['owner@example.invalid','cotutor@example.invalid'], members:[{uid:'synthetic-owner',emailLower:'owner@example.invalid'}, {uid:'synthetic-cotutor',emailLower:'cotutor@example.invalid',displayName:'Cotutora fictícia'}] }] },
+  classes: [{ id: 'semester-tutoring', name: 'Tutoria fictícia 2n A', subject: 'Tutoria', sharedTutoringSpaceId: 'synthetic-tutoring-space', tutorialLinkedClassId: 'semester-class' }, { id: 'semester-class', name: 'Grup fictici 2n A', subject: 'Matemàtiques' }],
   students: [{ id: 'semester-student-1', name: 'Alumne fictici 01', classId: 'semester-class', tutorialModifiedCompetencies: ['Català__c2'], tutorialExemptSubjects: ['Música'] }, { id: 'semester-student-2', name: 'Alumne fictici 02', classId: 'semester-class' }, { id: 'semester-student-3', name: 'Alumne fictici 03', classId: 'semester-class' }],
   tutorialMarks: [
     { id: 'm1', classId: 'semester-tutoring', studentId: 'semester-student-1', subject: 'Català', competencyKey: 'Català__c1', value: 'C' },

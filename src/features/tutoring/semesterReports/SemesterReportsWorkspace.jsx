@@ -1,18 +1,19 @@
 import { useMemo, useState } from 'react'
 import { FileDown, Save, History, RefreshCw } from 'lucide-react'
-import { buildSemesterReport, defaultReportConfig, RECORD_LABELS, reportDateLabel } from './semesterReport.js'
+import { buildSemesterReport, defaultReportConfig, getSemesterReportTutors, RECORD_LABELS, reportDateLabel } from './semesterReport.js'
 import { SemesterReportDocument } from './SemesterReportDocument.jsx'
 import { downloadSemesterReportsPdf } from './semesterReportPdf.js'
 import './semesterReports.css'
 
 export function SemesterReportsWorkspace({ data, tutorialClass, students, reports = [], onSaveReports, initialStudentId = '', getData }) {
   const [studentId, setStudentId] = useState(initialStudentId || students[0]?.id || '')
-  const [config, setConfig] = useState(() => defaultReportConfig())
+  const [config, setConfig] = useState(() => ({ ...defaultReportConfig(), tutors: null }))
   const [savedId, setSavedId] = useState('')
   const [prepared, setPrepared] = useState(null)
   const [busy, setBusy] = useState(false)
   const [notice, setNotice] = useState('')
   const [error, setError] = useState('')
+  const automaticTutors = getSemesterReportTutors(data, tutorialClass)
   const student = students.find(item => item.id === studentId)
   const history = reports.filter(item => item.classId === tutorialClass.id && item.studentId === studentId).sort((a, b) => String(b.savedAt).localeCompare(String(a.savedAt)))
   const saved = history.find(item => item.id === savedId)
@@ -20,7 +21,7 @@ export function SemesterReportsWorkspace({ data, tutorialClass, students, report
   const availableRecords = useMemo(() => (data.tutorialRecords || []).filter(item => item.classId === tutorialClass.id && item.studentId === studentId && item.date >= config.startDate && item.date <= config.endDate).sort((a, b) => b.date.localeCompare(a.date)), [data.tutorialRecords, tutorialClass.id, studentId, config.startDate, config.endDate])
   function change(key, value) { setConfig(current => ({ ...current, [key]: value })); setPrepared(null); setSavedId(''); setNotice(''); setError('') }
   function chooseStudent(value) { setStudentId(value); setPrepared(null); setSavedId(''); setConfig(current => ({ ...current, selectedRecordIds: [], comment: '', agreements: '', socialComment: '' })); setError(''); setNotice('') }
-  function makeReport(person = student) { return buildSemesterReport({ data: { ...(getData ? getData() : data), tutorialSemesterReports: reports }, student: person, tutorialClass, config }) }
+  function makeReport(person = student) { return buildSemesterReport({ data: { ...(getData ? getData() : data), tutorialSemesterReports: reports }, student: person, tutorialClass, config: { ...config, tutors: config.tutors ?? automaticTutors } }) }
   function preview() { try { setPrepared(makeReport()); setSavedId(''); setError(''); setNotice('Vista prèvia actualitzada. Encara no és una versió guardada.') } catch (e) { setError(e.message) } }
   async function saveAndDownload(all = false, download = true) {
     setBusy(true); setError(''); setNotice('')
@@ -40,6 +41,7 @@ export function SemesterReportsWorkspace({ data, tutorialClass, students, report
     <div className="semester-editor">
       <header><span className="semester-eyebrow">REUNIÓ AMB LA FAMÍLIA</span><h2>Informe semestral</h2><p>Prepara el document, revisa’l i guarda una versió amb les dades de la reunió.</p></header>
       <p className="semester-muted">PDF d’una sola pàgina per alumne. La graella mostra totes les notes; els textos llargs s’abreugen amb punts suspensius per ajustar-los al full. El detall complet es conserva a la versió guardada.</p>
+      <section className="semester-bulk-actions" aria-label="Informes de tot el grup"><button type="button" className="primary-action" disabled={busy || !students.length} onClick={() => saveAndDownload(true)}><FileDown size={17} />{busy ? 'Preparant…' : `Guardar i descarregar tot el grup (${students.length})`}</button><p>Un PDF conjunt amb una pàgina per alumne. S’hi apliquen les dates, els tutors i els textos comuns que indiquis a sota.</p></section>
       <label>Alumne<select aria-label="Alumne" value={studentId} onChange={e => chooseStudent(e.target.value)} disabled={busy}>{students.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
       <div className="semester-fields">
         <label>Curs<input value={config.schoolYear} onChange={e => change('schoolYear', e.target.value)} placeholder="2026-2027" /></label>
@@ -50,8 +52,8 @@ export function SemesterReportsWorkspace({ data, tutorialClass, students, report
         <label>Data de tall<input type="date" value={config.endDate} onChange={e => change('endDate', e.target.value)} /></label>
       </div>
       <p className="semester-muted">Les notes són les disponibles ara. Les dates delimiten el seguiment; per recuperar notes d’una reunió anterior, obre’n la versió guardada.</p>
-      <label>Tutors del centre<input value={config.tutors} maxLength={400} onChange={e => change('tutors', e.target.value)} placeholder="Tutor/a i cotutor/a" /></label>
-      <label>Valoració del tutor<textarea value={config.comment} maxLength={360} onChange={e => change('comment', e.target.value)} placeholder="Fortaleses, progressos i aspectes que cal acompanyar…" /></label>
+      <label>Tutors del centre<input value={config.tutors ?? automaticTutors} maxLength={400} onChange={e => change('tutors', e.target.value)} placeholder="Tutor/a i cotutor/a" /></label>
+      <label>Valoració del tutor · opcional<textarea value={config.comment} maxLength={360} onChange={e => change('comment', e.target.value)} placeholder="Fortaleses, progressos i aspectes que cal acompanyar…" /></label>
       <label>Font del resum social<select aria-label="Font del resum social" value={config.socialMomentId || 'current'} onChange={e => change('socialMomentId', e.target.value)}><option value="current">Relacions actuals disponibles</option>{(data.tutorialSociometricMoments || []).filter(item => item.classId === tutorialClass.id && item.capturedAt?.slice(0, 10) <= config.endDate).map(item => <option key={item.id} value={item.id}>{item.label} · {reportDateLabel(item.capturedAt.slice(0, 10))}</option>)}</select></label>
       <label>Resum social propi · opcional<textarea value={config.socialComment || ''} maxLength={280} onChange={e => change('socialComment', e.target.value)} placeholder="Si el deixes buit, es prepara una síntesi descriptiva amb tacte a partir dels vincles registrats." /></label>
       <label className="semester-check"><input type="checkbox" checked={config.showPositiveNames} onChange={e => change('showPositiveNames', e.target.checked)} />Incloure companys amb vincles positius de treball o afinitat per comentar-ho a la reunió.</label>
@@ -59,7 +61,6 @@ export function SemesterReportsWorkspace({ data, tutorialClass, students, report
       <label>Acords preparats · opcional<textarea value={config.agreements} maxLength={200} onChange={e => change('agreements', e.target.value)} placeholder="Acords previs que vulguis portar escrits. El PDF reserva espai al mateix full per als acords manuscrits i les signatures." /></label>
       <label>Data de revisió dels acords<input type="date" value={config.reviewDate} onChange={e => change('reviewDate', e.target.value)} /></label>
       <div className="semester-actions"><button type="button" className="secondary-action" disabled={busy || !student} onClick={preview}><RefreshCw size={16} />Preparar vista prèvia</button><button type="button" className="secondary-action" disabled={busy || !student || Boolean(saved)} onClick={() => saveAndDownload(false, false)}><Save size={16} />Guardar versió</button><button type="button" className="primary-action" disabled={busy || !student} onClick={() => saveAndDownload()}><FileDown size={16} />{busy ? 'Preparant…' : saved ? 'Descarregar aquest PDF' : 'Guardar i descarregar PDF'}</button></div>
-      <details><summary>Generar per a tot el grup</summary><p>Es guardarà una versió per a cada alumne i es descarregarà un PDF conjunt. Les dates, tutors, valoració i acords preparats s’aplicaran a tots. Els comentaris tutorials seleccionats només s’inclouran a l’alumne corresponent.</p><button type="button" className="secondary-action" disabled={busy || !students.length} onClick={() => saveAndDownload(true)}><FileDown size={16} />Guardar i descarregar tot el grup ({students.length})</button></details>
       <section className="semester-history"><h3><History size={17} />Versions guardades</h3><select aria-label="Versió guardada" value={savedId} disabled={busy} onChange={e => { setSavedId(e.target.value); setPrepared(null); setError(''); setNotice('') }}><option value="">Nova versió amb dades actuals</option>{history.map(item => <option key={item.id} value={item.id}>{item.schoolYear} · S{item.semester} · {item.moment === 'end' ? 'Tancament' : 'Mitjan semestre'} · v{item.version} · {reportDateLabel(item.endDate)}</option>)}</select><p className="semester-muted">Les versions anteriors es conserven. Al segon semestre es compara amb l’últim tancament guardat del primer; si no n’hi ha, amb l’últim seguiment.</p></section>
       {notice && <p role="status" className="semester-notice">{notice}</p>}{error && <p role="alert" className="semester-error">{error}</p>}
     </div>

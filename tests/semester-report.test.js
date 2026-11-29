@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { semesterFixture as fixture } from '../assistencia/src/semesterReportsSynthetic.js'
-import { buildSemesterReport, compareSemesterReports, defaultReportConfig, findPreviousSemesterReport, gradeDistribution, prepareSemesterReportVersion, validateReportConfig } from '../src/features/tutoring/semesterReports/semesterReport.js'
-import { createSemesterReportsPdf } from '../src/features/tutoring/semesterReports/semesterReportPdf.js'
+import { buildSemesterReport, compareSemesterReports, defaultReportConfig, findPreviousSemesterReport, gradeDistribution, getSemesterReportTutors, prepareSemesterReportVersion, validateReportConfig } from '../src/features/tutoring/semesterReports/semesterReport.js'
+import { compactReportContent, createSemesterReportsPdf } from '../src/features/tutoring/semesterReports/semesterReportPdf.js'
 const config = { ...defaultReportConfig(new Date('2026-11-29T12:00:00Z')), tutors: 'Tutors ficticis', selectedRecordIds: ['r1', 'r4'] }
 const make = (data = fixture, overrides = {}) => buildSemesterReport({ data, student: data.students[0], tutorialClass: data.classes[0], config: { ...config, ...overrides }, savedAt: '2026-11-29T12:00:00Z' })
 
@@ -112,4 +112,47 @@ test('cada alumne ocupa exactament una pàgina també amb textos molt llargs', a
   const report = make();report.comment='Text fictici llarg. '.repeat(1000);report.agreements='Acord fictici. '.repeat(1000)
   const doc=await createSemesterReportsPdf([report,report,report])
   assert.equal(doc.getNumberOfPages(),3)
+})
+
+
+test('el resum tutorial omet categories i estats de tasques amb zero casos', () => {
+  const content = compactReportContent(make()).tracking
+  assert.match(content, /2 notes a l’agenda/)
+  assert.match(content, /1 full d’incidents/)
+  assert.doesNotMatch(content, /expulsions|actuacions de l’equip|0 no fetes/)
+  const report = make()
+  report.tracking.bySubject = [{ subject: 'Català', consistency: 0, done: 0, late: 0, missing: 3 }]
+  assert.match(compactReportContent(report).tracking, /Català: 0% \(3 no fetes\)/)
+  assert.doesNotMatch(compactReportContent(report).tracking, /0 fetes|0 incompletes/)
+})
+
+test('sense seguiment ni valoració el PDF no imprimeix els blocs buits i manté els acords', async () => {
+  const data = { ...fixture, tutorialRecords: [], tasks: [], taskRecords: [], absenceRecords: [] }
+  const report = make(data)
+  assert.equal(compactReportContent(report).tracking, '')
+  const doc = await createSemesterReportsPdf([report])
+  const content = doc.internal.pages.flat().join('\n')
+  assert.equal(doc.getNumberOfPages(), 1)
+  assert.doesNotMatch(content, /Seguiment tutorial i hàbits|Valoració del tutor|A completar durant la reunió/)
+  assert.match(content, /Acords de la reunió/)
+  assert.match(content, /Tutors \/ centre/)
+  assert.match(content, /Pares \/ tutors legals/)
+})
+
+
+test('preomple propietari i cotutor vinculats amb noms coneguts i sense comptes aliens', () => {
+  const data = structuredClone(fixture)
+  const space = data.cloud.sharedTutoringSpaces[0]
+  space.memberEmails.push('pending@example.invalid')
+  space.members.push({emailLower:'pending@example.invalid',uid:''})
+  assert.equal(getSemesterReportTutors(data,data.classes[0]),'Tutor fictici · Cotutora fictícia')
+  data.cloud.user={uid:'other',email:'other@example.invalid',displayName:'Docent aliè'}
+  data.tutorialRecords.push({classId:data.classes[0].id,authorEmail:'owner@example.invalid',authorName:'Tutor fictici',date:'2026-11-01'})
+  assert.equal(getSemesterReportTutors(data,data.classes[0]),'Tutor fictici · Cotutora fictícia')
+})
+
+test('sense nom disponible mostra el correu vinculat, sense inventar un nom', () => {
+  const data={cloud:{user:{email:'owner@example.invalid',displayName:'Tutor fictici'}},tutorialRecords:[]}
+  const cls={id:'tutorial',sharedTutoringSpaceId:'space',sharedTutoringMemberEmails:['owner@example.invalid','cotutor@example.invalid']}
+  assert.equal(getSemesterReportTutors(data,cls),'Tutor fictici · cotutor@example.invalid')
 })

@@ -45,7 +45,7 @@ test('la migració de la versió 17 conserva les classes i afegeix el magatzem d
   assert.deepEqual(dataset.tutorialSemesterReports,[])
 })
 test('desa documents independents, sobreviuen a recarregar IndexedDB i no es modifiquen en actualitzar les notes', async () => {
-  store.setState({ ...structuredClone(semesterFixture), tutorialSemesterReports: [] })
+  store.setState({ ...structuredClone(semesterFixture), classes: semesterFixture.classes.map(item => ({ ...item, sharedTutoringSpaceId: '' })), cloud: { ...store.getState().cloud, user: null }, tutorialSemesterReports: [] })
   const [first] = await store.getState().saveTutorialSemesterReports([draft()])
   assert.ok(first.id); assert.equal(first.version, 1)
   assert.equal((await db.loadDataset()).tutorialSemesterReports[0].academics[0].grade, 'C')

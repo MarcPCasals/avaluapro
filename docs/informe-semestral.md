@@ -4,12 +4,15 @@ A **Tutoria → Informes tutorials → Preparar informe semestral** es pot gener
 
 Els textos extensos s’abreugen amb punts suspensius al PDF per respectar el límit d’una pàgina. El detall complet es conserva a la versió guardada. La graella inclou totes les notes, amb àrees, assignatures, codis de competència i qualificacions.
 
+El botó de descàrrega conjunta és a la part superior, abans del selector individual. Els tutors es preomplen amb el propietari i els membres vinculats: s’utilitza el nom disponible o, si no consta, el correu del compte. El camp continua sent editable.
+
 ## Dades i revisió
 
 - Notes de totes les competències del currículum tutorial, agrupades per àrees i assignatures. Es prioritzen les notes tutorials; la matèria vinculada utilitza l’última UT disponible fins al semestre seleccionat. Els antecedents no s’utilitzen com a notes del semestre.
 - Percentatges A/B/C/D sobre competències amb aquestes qualificacions. NA, pendents i exempcions s’informen separadament. Una modificació sense nota no es converteix en D.
 - Modificacions per competència i exempcions d’assignatura (el model vigent és per assignatura completa).
 - Síntesi social descriptiva, amb tacte i sense categories ni recomptes de rebuig. Per defecte pot incloure noms de companys amb vincles positius; es poden ocultar. Es pot triar un moment sociomètric guardat o les relacions actuals disponibles, i substituir la síntesi per una valoració pròpia.
+- El seguiment omet les categories amb zero registres i els estats de tasques amb zero casos. Si no hi ha seguiment per mostrar, el bloc desapareix. La valoració del tutor només es mostra si s’ha escrit i ocupa dues línies; l’espai recuperat amplia els acords manuscrits.
 - Recomptes tutorials dins del període, distinció treball/comportament i fulls per acumulació. Els textos qualitatius només es publiquen al document si el tutor els selecciona.
 - Constància de tasques de la classe vinculada i resums rebuts amb notes (aquests últims indiquen que el període és el del docent emissor). Assistència limitada a les classes vinculades disponibles.
 
