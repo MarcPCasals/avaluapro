@@ -82,9 +82,9 @@ test('validació de dates i curs abans de generar o guardar', () => {
 test('PDF A4 real amb signatures surant al final i sense dades internes de rebuig', async () => {
   const doc = await createSemesterReportsPdf([prepareSemesterReportVersion(make(), [], 'v1')])
   assert.equal(Math.round(doc.internal.pageSize.getWidth()), 210)
-  assert.ok(doc.getNumberOfPages() >= 3)
+  assert.equal(doc.getNumberOfPages(), 1)
   const pdf = doc.internal.pages.flat().join('\n')
-  assert.match(pdf, /ACORDS I SIGNATURES/); assert.match(pdf, /Pares \/ tutors legals/)
+  assert.match(pdf, /Acords de la reunió/); assert.match(pdf, /Pares \/ tutors legals/)
   assert.doesNotMatch(pdf, /Alumne fictici 03|Rebutjat|rebuigs rebuts/)
 })
 
@@ -105,4 +105,11 @@ test('permet seleccionar un moment sociomètric guardat i no llegeix els vincles
 })
 test('no accepta dates impossibles', () => {
   assert.throws(()=>validateReportConfig({...config,meetingDate:'2026-02-31'}),/dates/)
+})
+
+
+test('cada alumne ocupa exactament una pàgina també amb textos molt llargs', async () => {
+  const report = make();report.comment='Text fictici llarg. '.repeat(1000);report.agreements='Acord fictici. '.repeat(1000)
+  const doc=await createSemesterReportsPdf([report,report,report])
+  assert.equal(doc.getNumberOfPages(),3)
 })

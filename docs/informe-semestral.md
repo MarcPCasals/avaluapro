@@ -1,6 +1,8 @@
 # Informe semestral per a reunions familiars
 
-A **Tutoria → Informes tutorials → Preparar informe semestral** es pot generar un document individual o un PDF conjunt de tot el grup. La descàrrega és un PDF A4 generat localment al navegador, amb numeració independent per alumne i una pàgina final amb espai manuscrit per a acords i quatre signatures (pares/tutors legals, alumne, tutor i cotutor).
+A **Tutoria → Informes tutorials → Preparar informe semestral** es pot generar un document individual o un PDF conjunt de tot el grup. La descàrrega és un PDF A4 generat localment al navegador, d’una sola pàgina per alumne, amb una graella de notes d’uns 35 mm d’alçada i espai manuscrit al mateix full per a acords i quatre signatures (pares/tutors legals, alumne, tutor i cotutor).
+
+Els textos extensos s’abreugen amb punts suspensius al PDF per respectar el límit d’una pàgina. El detall complet es conserva a la versió guardada. La graella inclou totes les notes, amb àrees, assignatures, codis de competència i qualificacions.
 
 ## Dades i revisió
 

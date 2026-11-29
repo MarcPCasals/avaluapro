@@ -1,116 +1,107 @@
 import { GRADE_COLORS, reportDateLabel } from './semesterReport.js'
 
-// PDF local: cap dada no surt del navegador. Text normalitzat per als tipus PDF estàndard.
 const text = value => String(value ?? '').replace(/[’‘]/g, "'").replace(/[“”]/g, '"').replace(/[–—−]/g, '-').replace(/…/g, '...').replace(/→/g, '>').replace(/[^\x20-\x7E\xA0-\xFF\n]/g, '')
+export function compactReportContent(report) {
+  const peers = report.social.positivePeers
+  const names = peers.slice(0, 3).map(peer => `${peer.name} (${peer.work ? 'treball' : 'afinitat'})`).join('; ')
+  const tracking = report.tracking
+  const habits = tracking.bySubject.map(item => `${item.subject}: ${item.consistency}% (${item.done} fetes, ${item.late} incompletes, ${item.missing} no fetes)`).join('; ')
+  const evidence = tracking.evidence.map(item => `${reportDateLabel(item.date)}: ${item.note}`).join(' · ')
+  return {
+    peers: names ? `Vincles positius per contrastar: ${names}${peers.length > 3 ? `; i ${peers.length - 3} més` : ''}.` : '',
+    tracking: `${tracking.summary} Absències registrades: ${tracking.absenceCount} (${tracking.absenceHours} h), limitades a les classes disponibles.${habits ? ` Constància: ${habits}.` : ''}${evidence ? ` Informacions seleccionades: ${evidence}` : ''}`,
+    comparison: report.comparison ? `${report.comparison.improved} competències milloren, ${report.comparison.stable} es mantenen i ${report.comparison.declined} baixen. Primer semestre → actual: ${['A','B','C','D'].map(g => `${g} ${report.comparison.distribution.percentages[g]}% → ${report.distribution.percentages[g]}%`).join(' · ')}. Només competències amb notes i situacions comparables.` : 'Encara no hi ha una versió guardada del primer semestre del mateix curs amb què comparar.',
+  }
+}
 export async function createSemesterReportsPdf(reports) {
   if (!reports.length) throw new Error('No hi ha informes per descarregar.')
-  const [{ jsPDF }, { autoTable }] = await Promise.all([import('jspdf'), import('jspdf-autotable')])
+  const { jsPDF } = await import('jspdf')
   const doc = new jsPDF({ unit: 'mm', format: 'a4', compress: true })
   doc.setProperties({ title: 'Informe de seguiment semestral', author: 'AvaluaPro', subject: 'Reunió amb la família' })
-  let y = 20
-  const margin = 15, width = 180
-  function page() { doc.addPage(); y = 20 }
-  function ensure(height) { if (y + height > 278) page() }
-  function paragraph(value, { size = 10, bold = false, gap = 4 } = {}) {
+  const left = 12, width = 186
+  function fit(value, x, y, w, lines = 1, size = 8, bold = false) {
     doc.setFont('helvetica', bold ? 'bold' : 'normal'); doc.setFontSize(size); doc.setTextColor(37, 48, 59)
-    const lines = doc.splitTextToSize(text(value), width)
-    const lineHeight = size * 0.43
-    for (const line of lines) { ensure(lineHeight); doc.text(line, margin, y); y += lineHeight }
-    y += gap
+    const chunks = doc.splitTextToSize(text(value), w)
+    const shown = chunks.slice(0, lines)
+    if (chunks.length > lines && shown.length) {
+      let last = shown.at(-1)
+      while (last.length && doc.getTextWidth(`${last}...`) > w) last = last.slice(0, -1)
+      shown[shown.length - 1] = `${last.trim()}...`
+    }
+    doc.text(shown, x, y, { lineHeightFactor: 1.13 })
   }
-  function heading(value) { ensure(17); y += 3; paragraph(value, { size: 12, bold: true, gap: 5 }) }
-  function table(head, body, columnStyles = {}) {
-    autoTable(doc, { startY: y, head: [head.map(text)], body: body.map(row => row.map(text)), margin: { left: margin, right: margin, top: 19, bottom: 19 },
-      theme: 'grid', styles: { font: 'helvetica', fontSize: 9, cellPadding: 2.4, lineColor: [213, 220, 224], overflow: 'linebreak', valign: 'top' }, headStyles: { fillColor: [42, 76, 88], textColor: 255, fontStyle: 'bold' }, alternateRowStyles: { fillColor: [247, 249, 250] }, columnStyles,
-      rowPageBreak: 'avoid', showHead: 'everyPage' })
-    y = doc.lastAutoTable.finalY + 7
+  function heading(value, y) { fit(value, left, y, width, 1, 9, true); doc.setDrawColor(203, 216, 218); doc.setLineWidth(0.2); doc.line(left, y + 1.5, 198, y + 1.5) }
+  function cell(value, x, y, w, h, { size = 6.2, color = '#25303b', fill = '#ffffff', bold = false } = {}) {
+    doc.setDrawColor(174, 193, 197); doc.setFillColor(fill); doc.setLineWidth(0.15); doc.rect(x, y, w, h, 'FD')
+    doc.setFont('helvetica', bold ? 'bold' : 'normal'); doc.setFontSize(size); doc.setTextColor(color)
+    const lines = doc.splitTextToSize(text(value), Math.max(1, w - 0.7))
+    const lineHeight = size * 0.3528 * 1.05
+    const shown = lines.slice(0, Math.max(1, Math.floor((h - 0.4) / lineHeight)))
+    doc.text(shown, x + w / 2, y + (h - shown.length * lineHeight) / 2 + size * 0.3528 * 0.83, { align: 'center', lineHeightFactor: 1.05 })
   }
-  for (const [ri, report] of reports.entries()) {
-    if (ri) page()
-    const startPage = doc.getNumberOfPages()
-    paragraph('AVALUAPRO  /  SEGUIMENT SEMESTRAL', { size: 10, bold: true })
-    paragraph(report.studentName, { size: 19, bold: true })
-    paragraph(`${report.className} · Curs ${report.schoolYear} · ${report.semester === 1 ? 'Primer' : 'Segon'} semestre · ${report.moment === 'end' ? 'Tancament' : 'Mitjan semestre'}`)
-    paragraph(`Període: ${reportDateLabel(report.startDate)} - ${reportDateLabel(report.endDate)} · Reunió: ${reportDateLabel(report.meetingDate)}`)
-    paragraph(`Tutors del centre: ${report.tutors || '________________________________'}`)
-    paragraph(`Versió ${report.version || 'en preparació'} · Generada: ${reportDateLabel(report.savedAt.slice(0, 10))}`, { size: 8 })
-    heading('1. Situació acadèmica')
-    const d = report.distribution
-    ensure(53)
-    if (d.total > 0) {
-      const cx = 39, cy = y + 20, radius = 19
+  reports.forEach((report, index) => {
+    if (index) doc.addPage()
+    const c = compactReportContent(report), d = report.distribution
+    fit('AVALUAPRO · INFORME SEMESTRAL · REUNIÓ AMB LA FAMÍLIA', left, 13, width, 1, 8, true)
+    fit(report.studentName, left, 20, width, 1, 14, true)
+    fit(`${report.className} · Curs ${report.schoolYear} · ${report.semester === 1 ? 'Primer' : 'Segon'} semestre · ${report.moment === 'end' ? 'Tancament' : 'Mitjan semestre'}`, left, 25, width, 1, 8)
+    fit(`Seguiment: ${reportDateLabel(report.startDate)} - ${reportDateLabel(report.endDate)} · Reunió: ${reportDateLabel(report.meetingDate)} · Tutors: ${report.tutors || '________________'}`, left, 30, width, 1, 7.5)
+    const rows = report.academics, unit = width / rows.length
+    let x = left
+    for (const area of [...new Set(rows.map(row => row.areaName))]) {
+      const areaRows = rows.filter(row => row.areaName === area)
+      const w = areaRows.length * unit
+      cell(area, x, 35, w, 9, { bold: true, fill: '#e8f0f0', size: areaRows.length <= 3 ? 5.2 : 6.1 })
+      let sx = x
+      for (const subject of [...new Set(areaRows.map(row => row.subject))]) {
+        const subjectRows = areaRows.filter(row => row.subject === subject)
+        cell(subject, sx, 44, subjectRows.length * unit, 10, { bold: true, fill: '#f3f7f7', size: subjectRows.length <= 2 ? 5.1 : 5.7 })
+        subjectRows.forEach((row, j) => {
+          const cx = sx + j * unit
+          cell(row.key.match(/__c\d+$/)?.[0].slice(2).toUpperCase() || '', cx, 54, unit, 5, { size: 6.1 })
+          const grade = row.exempt ? 'EX' : row.grade || '-'
+          cell(`${grade}${row.modified ? '*' : ''}`, cx, 59, unit, 7, { size: row.modified || row.exempt || row.grade === 'NA' ? 6.4 : 8, bold: true, color: GRADE_COLORS[row.grade] || '#445560' })
+        })
+        sx += subjectRows.length * unit
+      }
+      x += w
+    }
+    fit('C1, C2…: competències de cada assignatura · * Modificada · EX: exempta · - Pendent · NA: qualificació registrada a part', left, 70, width, 1, 6.8)
+    // El bloc complet de qualificacions té 35 mm d’alçada.
+    heading('Distribució de les qualificacions', 76)
+    const cx = 23, cy = 91, radius = 10
+    if (d.total) {
       let angle = -Math.PI / 2
-      for (const grade of ['A', 'B', 'C', 'D']) {
+      for (const grade of ['A','B','C','D']) {
         if (!d.counts[grade]) continue
         const end = angle + d.counts[grade] / d.total * Math.PI * 2
-        const points = [[radius * Math.cos(angle), radius * Math.sin(angle)]]
-        let px = points[0][0], py = points[0][1]
-        const segments = Math.max(2, Math.ceil((end - angle) / 0.04))
-        for (let i = 1; i <= segments; i++) { const a = angle + (end - angle) * i / segments; const x = radius * Math.cos(a), yy = radius * Math.sin(a); points.push([x - px, yy - py]); px = x; py = yy }
-        points.push([-px, -py]); doc.setFillColor(GRADE_COLORS[grade]); doc.lines(points, cx, cy, [1, 1], 'F', true); angle = end
+        const px0 = radius * Math.cos(angle), py0 = radius * Math.sin(angle)
+        const points = [[px0,py0]]; let px = px0, py = py0
+        const segments = Math.max(2, Math.ceil((end-angle)/0.04))
+        for(let i=1;i<=segments;i++){const a=angle+(end-angle)*i/segments,xx=radius*Math.cos(a),yy=radius*Math.sin(a);points.push([xx-px,yy-py]);px=xx;py=yy}
+        points.push([-px,-py]);doc.setFillColor(GRADE_COLORS[grade]);doc.lines(points,cx,cy,[1,1],'F',true);angle=end
       }
-    }
-    doc.setFontSize(10)
-    ;['A', 'B', 'C', 'D'].forEach((grade, i) => { doc.setFillColor(GRADE_COLORS[grade]); doc.rect(72, y + i * 9, 3, 3, 'F'); doc.setTextColor(37, 48, 59); doc.text(`${grade}: ${d.counts[grade]} competències (${d.percentages[grade]}%)`, 79, y + i * 9 + 3) })
-    y += 45
-    paragraph(`${d.total} competències amb A/B/C/D · ${d.pending} pendents · ${d.na} amb NA · ${d.exempt} exemptes · ${d.modified} modificades`, { size: 9 })
-    paragraph('Percentatges calculats sobre les competències amb A/B/C/D. Les notes NA es mostren a part. Les modificades amb qualificació s’inclouen al gràfic i s’identifiquen a la taula.', { size: 8 })
-    const previousRows = new Map((report.comparison?.rows || []).map(row => [row.key, row]))
-    const areas = [...new Set(report.academics.map(row => row.areaName))]
-    for (const area of areas) {
-      heading(area)
-      const rows = report.academics.filter(row => row.areaName === area)
-      const head = ['Assignatura / competència', 'Nota', 'Situació', ...(report.comparison ? ['Anterior / evolució'] : [])]
-      table(head, rows.map(row => [`${row.subject}\n${row.competency}`, row.exempt ? '-' : row.grade || 'Pendent', row.exempt ? 'Exempta' : row.modified ? `Modificada${row.source ? `\n${row.source}` : ''}` : row.source || 'Sense qualificació', ...(report.comparison ? [`${previousRows.get(row.key)?.previous || '-'} · ${previousRows.get(row.key)?.status || 'Sense comparació'}`] : [])]), { 0: { cellWidth: report.comparison ? 78 : 104 }, 1: { cellWidth: 17 } })
-    }
-    paragraph(report.academicNote, { size: 8 })
-    heading('2. Modificacions i exempcions')
-    const modified = report.academics.filter(row => row.modified)
-    paragraph(modified.length ? `Competències modificades: ${modified.map(row => `${row.subject} · ${row.competency}`).join('; ')}.` : 'No consten competències modificades.')
-    paragraph(report.exemptSubjects.length ? `Assignatures exemptes: ${report.exemptSubjects.join(', ')}.` : 'No consten assignatures exemptes.')
-    heading('3. Vincles, participació i benestar al grup')
-    paragraph(report.social.reading)
-    if (report.social.positivePeers.length) table(['Vincles positius per contrastar a la reunió', 'Context registrat'], report.social.positivePeers.map(peer => [peer.name, peer.work ? 'Treball compartit' : 'Afinitat social']))
-    paragraph(`${report.social.source}. ${report.social.context}`, { size: 8 })
-    heading('4. Seguiment tutorial')
-    paragraph(report.tracking.summary)
-    if (report.tracking.bySubject.length) table(['Assignatura', 'Fetes / incompletes / no fetes', 'Constància', 'Font'], report.tracking.bySubject.map(item => [item.subject, `${item.done} / ${item.late} / ${item.missing}`, `${item.consistency}%`, item.source]))
-    paragraph(`Assistència: ${report.tracking.absenceCount} registres d’absència, ${report.tracking.absenceHours} hores. Només inclou les classes vinculades de què es disposa de dades.`, { size: 9 })
-    if (report.tracking.evidence.length) table(['Data / tipus', 'Informació seleccionada pel tutor'], report.tracking.evidence.map(item => [`${reportDateLabel(item.date)}\n${item.label}${item.automatic ? ' · per acumulació' : ''}`, `${item.note || 'Sense comentari'}${item.followUpDate ? `\nRevisió: ${reportDateLabel(item.followUpDate)} · ${item.followUpStatus === 'done' ? 'Completat' : 'Pendent'}` : ''}`]), { 0: { cellWidth: 48 } })
-    heading('5. Valoració del tutor')
-    paragraph(report.comment || 'A completar durant la reunió.')
-    if (report.comparison) {
-      heading('6. Progressió respecte al primer semestre')
-      paragraph(`${report.comparison.previousLabel}. ${report.comparison.improved} competències milloren, ${report.comparison.stable} es mantenen i ${report.comparison.declined} baixen.`)
-      table(['Nivell', 'Primer semestre', 'Aquest informe'], ['A', 'B', 'C', 'D'].map(grade => [grade, `${report.comparison.distribution.percentages[grade]}%`, `${d.percentages[grade]}%`]))
-      paragraph('La comparació només inclou notes A/B/C/D de la mateixa competència i amb la mateixa situació de modificació o exempció. Els períodes i el nombre de competències avaluades poden ser diferents.', { size: 8 })
-      paragraph(`Seguiment anterior: ${report.comparison.tracking.summary}`, { size: 9 })
-      paragraph(`Situació social anterior: ${report.comparison.social.reading}`, { size: 9 })
-      if (report.comparison.agreements) paragraph(`Acords anteriors a revisar: ${report.comparison.agreements}`, { size: 9 })
-    } else if (report.semester === 2) { heading('6. Progressió'); paragraph('Encara no hi ha un informe guardat del primer semestre d’aquest curs amb què comparar.') }
-    page()
-    paragraph('ACORDS I SIGNATURES', { size: 17, bold: true })
-    paragraph(`${report.studentName} · ${report.className} · ${reportDateLabel(report.meetingDate)}`)
-    if (report.agreements) { heading('Acords preparats'); paragraph(report.agreements) }
-    // Una pàgina final amb espai reservat, encara que els acords preparats ocupin pàgines anteriors.
-    ensure(190)
-    heading('Acords de la reunió, responsables i termini')
-    for (const label of ['Alumne', 'Família', 'Tutors / centre']) {
-      paragraph(label, { bold: true, gap: 2 }); doc.setDrawColor(190, 198, 203)
-      for (let i = 0; i < 3; i++) { y += 8; doc.line(margin, y, 195, y) } y += 7
-    }
-    paragraph(`Data de revisió: ${report.reviewDate ? reportDateLabel(report.reviewDate) : '________________________'}`, { gap: 9 })
-    paragraph('Signatures', { bold: true })
-    const signatureY = y + 19
-    ;['Pares / tutors legals', 'Alumne', 'Tutor/a', 'Cotutor/a'].forEach((label, i) => { const x = margin + i * 46; doc.line(x, signatureY, x + 40, signatureY); doc.setFontSize(8); doc.text(text(label), x, signatureY + 5) })
-    const endPage = doc.getNumberOfPages()
-    for (let n = startPage; n <= endPage; n++) {
-      doc.setPage(n); doc.setFont('helvetica', 'normal'); doc.setFontSize(8); doc.setTextColor(95, 107, 114)
-      if (n !== startPage) doc.text(text(`${report.studentName} · ${report.schoolYear} · Semestre ${report.semester}`), margin, 10)
-      doc.text(text('AvaluaPro · Document de seguiment per a la reunió familiar'), margin, 289)
-      doc.text(`${n - startPage + 1} / ${endPage - startPage + 1}`, 195, 289, { align: 'right' })
-    }
-  }
+    } else {doc.setFillColor('#e6e9ed');doc.circle(cx,cy,radius,'F')}
+    ;['A','B','C','D'].forEach((g,i)=>{doc.setFillColor(GRADE_COLORS[g]);doc.rect(39,81+i*4.7,2,2,'F');fit(`${g}: ${d.counts[g]} (${d.percentages[g]}%)`,44,83+i*4.7,43,1,8)})
+    fit(`${d.total} amb A/B/C/D · ${d.pending} pendents · ${d.na} amb NA`, 91, 83, 107, 2, 8)
+    fit(`${d.modified} competències modificades (* a la graella).`, 91, 91, 107, 1, 8)
+    fit(`Exempcions: ${report.exemptSubjects.join(', ') || 'no en consten'}.`, 91, 96, 107, 2, 8)
+    fit('Percentatges sobre A/B/C/D. Notes disponibles en generar aquesta versió.', left, 104, width, 1, 6.8)
+    heading('Vincles, participació i benestar al grup', 110)
+    fit(report.social.reading, left, 116, width, 3, 8.2)
+    fit(c.peers, left, 127, width, 2, 8)
+    heading('Seguiment tutorial i hàbits', 139)
+    fit(c.tracking, left, 145, width, 7, 8)
+    heading('Valoració del tutor', 173)
+    fit(report.comment || 'A completar durant la reunió.', left, 179, width, 4, 8)
+    if (report.semester === 2) { heading('Progressió respecte al primer semestre', 196); fit(c.comparison, left, 202, width, 3, 7.7) }
+    heading('Acords de la reunió · responsables i termini', 216)
+    fit(report.agreements || '', left, 222, width, 2, 8)
+    ;['Alumne:', 'Família:', 'Tutors / centre:'].forEach((label,i)=>{const yy=233+i*8;fit(label,left,yy,29,1,8,true);doc.setDrawColor(167,183,187);doc.line(42,yy+1,198,yy+1)})
+    fit(`Revisió dels acords: ${report.reviewDate ? reportDateLabel(report.reviewDate) : '________________'} · Data: ${reportDateLabel(report.meetingDate)}`, left, 257, width, 1, 8)
+    ;['Pares / tutors legals','Alumne','Tutor/a','Cotutor/a'].forEach((label,i)=>{const xx=left+i*47;doc.setDrawColor(129,149,155);doc.line(xx,273,xx+43,273);fit(label,xx,278,44,1,7.5)})
+    fit(`AvaluaPro · v${report.version || 'en preparació'} · ${reportDateLabel(report.savedAt.slice(0,10))} · Síntesi per a la reunió; detall i versions a Informes tutorials.`,left,289,width,1,6.5)
+  })
   return doc
 }
 export async function downloadSemesterReportsPdf(reports) {
