@@ -36,8 +36,8 @@ test('el seguiment es limita al període i les evidències són seleccionades ex
   assert.equal(report.tracking.counts.agenda, 2); assert.equal(report.tracking.agendaBehavior, 1); assert.equal(report.tracking.automaticIncidents, 1)
   assert.deepEqual(report.tracking.evidence.map(row => row.id), ['r1', 'r4'])
   assert.equal(make(fixture, { startDate: '2026-11-01' }).tracking.counts.agenda, 0)
-  assert.equal(make().tracking.bySubject[0].consistency, 75)
-  assert.equal(make().tracking.absenceHours, 1)
+  assert.equal(make().tracking.bySubject, undefined)
+  assert.equal(make().tracking.absenceHours, undefined)
 })
 test('síntesi amb tacte, companys positius inclosos i cap nom procedent d’incompatibilitats', () => {
   const social = make().social
@@ -115,15 +115,17 @@ test('cada alumne ocupa exactament una pàgina també amb textos molt llargs', a
 })
 
 
-test('el resum tutorial omet categories i estats de tasques amb zero casos', () => {
+test('el resum tutorial omet els zeros i les estadístiques parcials de versions anteriors', () => {
   const content = compactReportContent(make()).tracking
   assert.match(content, /2 notes a l’agenda/)
   assert.match(content, /1 full d’incidents/)
   assert.doesNotMatch(content, /expulsions|actuacions de l’equip|0 no fetes/)
   const report = make()
   report.tracking.bySubject = [{ subject: 'Català', consistency: 0, done: 0, late: 0, missing: 3 }]
-  assert.match(compactReportContent(report).tracking, /Català: 0% \(3 no fetes\)/)
-  assert.doesNotMatch(compactReportContent(report).tracking, /0 fetes|0 incompletes/)
+  report.tracking.absenceCount = 2
+  report.tracking.absenceHours = 2
+  assert.equal(compactReportContent(report).tracking, content)
+  assert.equal(compactReportContent(report).assessed, 'Competències avaluades: 4/43')
 })
 
 test('sense seguiment ni valoració el PDF no imprimeix els blocs buits i manté els acords', async () => {
@@ -133,7 +135,7 @@ test('sense seguiment ni valoració el PDF no imprimeix els blocs buits i manté
   const doc = await createSemesterReportsPdf([report])
   const content = doc.internal.pages.flat().join('\n')
   assert.equal(doc.getNumberOfPages(), 1)
-  assert.doesNotMatch(content, /Seguiment tutorial i hàbits|Valoració del tutor|A completar durant la reunió/)
+  assert.doesNotMatch(content, /Seguiment tutorial|Valoració del tutor|A completar durant la reunió/)
   assert.match(content, /Acords de la reunió/)
   assert.match(content, /Tutors \/ centre/)
   assert.match(content, /Pares \/ tutors legals/)

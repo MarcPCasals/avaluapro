@@ -18,15 +18,10 @@ export function compactReportContent(report) {
     ['center-expulsion', 'expulsió de centre', 'expulsions de centre'],
     ['doip', 'actuació de l’equip educatiu', 'actuacions de l’equip educatiu'],
   ]) if (counts[type] > 0) parts.push(`${counts[type]} ${counts[type] === 1 ? singular : plural}.`)
-  if (tracking.absenceCount > 0 || tracking.absenceHours > 0) parts.push(`Absències registrades: ${tracking.absenceCount > 0 ? tracking.absenceCount : ''}${tracking.absenceHours > 0 ? ` (${tracking.absenceHours} h)` : ''}, limitades a les classes disponibles.`)
-  const habits = (tracking.bySubject || []).map(item => {
-    const statuses = [item.done > 0 && `${item.done} fetes`, item.late > 0 && `${item.late} incompletes`, item.missing > 0 && `${item.missing} no fetes`].filter(Boolean)
-    return statuses.length ? `${item.subject}: ${item.consistency}% (${statuses.join(', ')})` : ''
-  }).filter(Boolean).join('; ')
   const evidence = (tracking.evidence || []).filter(item => item.note?.trim()).map(item => `${reportDateLabel(item.date)}: ${item.note}`).join(' · ')
-  if (habits) parts.push(`Constància: ${habits}.`)
   if (evidence) parts.push(`Informacions seleccionades: ${evidence}`)
   return {
+    assessed: `Competències avaluades: ${report.distribution.total}/${report.academics.length}`,
     peers: names ? `Vincles positius per contrastar: ${names}${peers.length > 3 ? `; i ${peers.length - 3} més` : ''}.` : '',
     tracking: parts.join(' '),
     comparison: report.comparison ? `${report.comparison.improved} competències milloren, ${report.comparison.stable} es mantenen i ${report.comparison.declined} baixen. Primer semestre → actual: ${['A','B','C','D'].map(g => `${g} ${report.comparison.distribution.percentages[g]}% → ${report.distribution.percentages[g]}%`).join(' · ')}. Només competències amb notes i situacions comparables.` : 'Encara no hi ha una versió guardada del primer semestre del mateix curs amb què comparar.',
@@ -98,9 +93,10 @@ export async function createSemesterReportsPdf(reports) {
       }
       x += w
     }
-    fit('C1, C2…: competències · BE/BP si són diferents · *: modificada · EX: exempta · -: pendent · NA: registrada a part', left, 70, width, 1, 6.8)
+    fit(c.assessed, left, 69.5, width, 1, 8, true)
+    fit('C1, C2…: competències · BE/BP si són diferents · *: modificada · EX: exempta · -: pendent · NA: registrada a part', left, 73, width, 1, 6.8)
     // El bloc complet de qualificacions té 35 mm d’alçada.
-    heading('Distribució de les qualificacions', 76)
+    heading('Distribució de les qualificacions', 77)
     const cx = 23, cy = 91, radius = 10
     if (d.total) {
       let angle = -Math.PI / 2
@@ -123,7 +119,7 @@ export async function createSemesterReportsPdf(reports) {
     fit(report.social.reading, left, 116, width, 3, 8.2)
     fit(c.peers, left, 127, width, 2, 8)
     if (layout.tracking) {
-      heading('Seguiment tutorial i hàbits', layout.tracking.top + 2)
+      heading('Seguiment tutorial', layout.tracking.top + 2)
       fit(c.tracking, left, layout.tracking.top + 8, width, 5, 8)
     }
     if (layout.comment) {

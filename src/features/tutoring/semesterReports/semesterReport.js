@@ -2,7 +2,6 @@ import { getTutorialBalanceGrades } from '../../../lib/tutorialBalanceGrades.js'
 import { SUBJECT_AREAS, getSubjectStructure, canonicalizeSubjectName } from '../../../data/subjects.js'
 import { calculateGrade, getNumericFromGrade } from '../../../lib/grades.js'
 import { getTutorialExemptSubjects } from '../../../lib/tutorialExemptions.js'
-import { getStudentTrackingStats } from '../../../lib/analytics.js'
 
 export const REPORT_SCHEMA = 1
 export const RECORD_LABELS = {
@@ -76,14 +75,14 @@ function academicRows(data, student, tutorialClass, config) {
     structure.forEach((competency, index) => {
       const key = `${subject}__c${index + 1}`
       const exempt = exemptSubjects.includes(canonicalizeSubjectName(subject))
-      let modified = Boolean(student.tutorialModifiedCompetencies?.includes(key)), grade, source = '', tracking = null, balanceGrades = null
+      let modified = Boolean(student.tutorialModifiedCompetencies?.includes(key)), grade, source = '', balanceGrades = null
       const marks = (data.tutorialMarks || []).filter(mark => mark.classId === tutorialClass.id && mark.studentId === student.id && canonicalizeSubjectName(mark.subject) === subject)
       const direct = marks.find(mark => mark.competencyKey === key && validGrades.has(mark.value))
       if (direct) {
         balanceGrades = getTutorialBalanceGrades(direct)
         grade = balanceGrades?.value || direct.value
         modified = balanceGrades ? balanceGrades.modified : modified || Boolean(direct.modified || direct.source?.modified)
-        source = direct.source?.sourceUtName || 'Avaluació tutorial'; tracking = direct.source?.trackingSummary || null
+        source = direct.source?.sourceUtName || 'Avaluació tutorial'
       } else {
         grade = calculateGrade(competency.criteria.map((_, ci) => marks.find(mark => mark.criterionKey === `${key}__ca${ci + 1}`)?.value).filter(Boolean))
         if (grade) source = 'Avaluació tutorial · criteris'
@@ -98,7 +97,7 @@ function academicRows(data, student, tutorialClass, config) {
           }
         }
       }
-      rows.push({ key, areaId: area.id, areaName: area.name, subject, competency: competency.name, grade: exempt ? '' : grade, modified: !exempt && modified, exempt, source: exempt ? 'Exempció' : source, tracking: exempt ? null : tracking, ...(!exempt && balanceGrades ? { standardGrade: balanceGrades.standardGrade, progressGrade: balanceGrades.progressGrade } : {}) })
+      rows.push({ key, areaId: area.id, areaName: area.name, subject, competency: competency.name, grade: exempt ? '' : grade, modified: !exempt && modified, exempt, source: exempt ? 'Exempció' : source, ...(!exempt && balanceGrades ? { standardGrade: balanceGrades.standardGrade, progressGrade: balanceGrades.progressGrade } : {}) })
     })
   }
   return rows
@@ -164,19 +163,11 @@ export function buildSemesterReport({ data, student, tutorialClass, config, id =
   const agendaWork = records.filter(item => item.type === 'agenda' && item.agendaKind !== 'behavior').length
   const agendaBehavior = records.filter(item => item.type === 'agenda' && item.agendaKind === 'behavior').length
   const automaticIncidents = records.filter(item => item.type === 'incident' && item.automatic).length
-  const linkedId = tutorialClass.tutorialLinkedClassId || tutorialClass.id
-  const tasks = (data.tasks || []).filter(item => item.classId === linkedId && inPeriod(item.date, config))
-  const ownTracking = getStudentTrackingStats(student.id, data.taskRecords || [], tasks)
-  const trackingBySubject = new Map()
-  const ownSubject = (data.classes || []).find(item => item.id === linkedId)?.subject
-  if (ownTracking.hasTrackingData && ownSubject && ownSubject !== 'Tutoria') trackingBySubject.set(ownSubject, { subject: ownSubject, ...ownTracking, source: 'Tasques del període' })
-  academics.forEach(row => { if (row.tracking?.hasTrackingData && !trackingBySubject.has(row.subject)) trackingBySubject.set(row.subject, { subject: row.subject, done: Number(row.tracking.done) || 0, late: Number(row.tracking.late) || 0, missing: Number(row.tracking.missing) || 0, consistency: Number(row.tracking.consistency) || 0, total: Number(row.tracking.total) || 0, source: 'Resum rebut amb les notes · període del docent emissor' }) })
-  const absences = (data.absenceRecords || []).filter(item => item.studentId === student.id && [tutorialClass.id, linkedId].includes(item.classId) && inPeriod(item.date, config))
   const report = { schemaVersion: REPORT_SCHEMA, id, classId: tutorialClass.id, studentId: student.id, studentName: student.name, className: tutorialClass.name, schoolYear: config.schoolYear,
     semester: Number(config.semester), moment: config.moment, startDate: config.startDate, endDate: config.endDate, meetingDate: config.meetingDate, savedAt,
     tutors: clean(config.tutors, 400), comment: clean(config.comment), agreements: clean(config.agreements), reviewDate: config.reviewDate || '',
-    academics: academics.map(row => Object.fromEntries(Object.entries(row).filter(([key]) => key !== 'tracking'))), distribution: gradeDistribution(academics), exemptSubjects: getTutorialExemptSubjects(student), social: socialSummary(data, student, tutorialClass, config),
-    tracking: { counts, agendaWork, agendaBehavior, automaticIncidents, evidence, bySubject: [...trackingBySubject.values()], absenceHours: absences.reduce((total, item) => total + (Number(item.hours) || 1), 0), absenceCount: absences.length,
+    academics, distribution: gradeDistribution(academics), exemptSubjects: getTutorialExemptSubjects(student), social: socialSummary(data, student, tutorialClass, config),
+    tracking: { counts, agendaWork, agendaBehavior, automaticIncidents, evidence,
       summary: records.length ? `${counts.agenda} notes a l’agenda (${agendaWork} de treball i ${agendaBehavior} de comportament), ${counts.incident} fulls d’incidents${automaticIncidents ? ` (${automaticIncidents} per acumulació de notes)` : ''}, ${counts['classroom-expulsion']} expulsions d’aula i ${counts['center-expulsion']} de centre. ${counts.doip} actuacions de l’equip educatiu.` : 'No consten registres tutorials en el període seleccionat.' },
     academicNote: 'L’informe recull les qualificacions disponibles en la data de generació. Les competències pendents no es comptabilitzen com a no assolides. Les modificacions i exempcions s’indiquen explícitament.',
   }
