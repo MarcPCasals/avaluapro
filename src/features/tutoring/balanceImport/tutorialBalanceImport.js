@@ -4,6 +4,20 @@ const normalize = value => String(value ?? '').normalize('NFD').replace(/[\u0300
 export const normalizeBalanceStudentName = normalize
 export const BALANCE_SUBJECTS = SUBJECT_AREAS.filter(area => area.id !== 'tutorial').flatMap(area => area.subjects)
 const subjectAliases = { cfn:'Ciències Físiques i de la Natura', chs:'Ciències Humanes i Socials', ef:'Educació Física', catala:'Català', castella:'Castellà', angles:'Anglès', frances:'Francès', musica:'Música', 'visual i plastica':'Visual i Plàstica' }
+const compactSubjects = {
+  cat:'Català', cast:'Castellà', fr:'Francès', ang:'Anglès', mat:'Matemàtiques',
+  cfn:'Ciències Físiques i de la Natura', cf:'Ciències Físiques i de la Natura', cn:'Ciències Físiques i de la Natura',
+  chs:'Ciències Humanes i Socials', ch:'Ciències Humanes i Socials', cs:'Ciències Humanes i Socials', so:'Ciències Humanes i Socials',
+  tec:'Tecnologia', te:'Tecnologia', evp:'Visual i Plàstica', ev:'Visual i Plàstica', vp:'Visual i Plàstica',
+  mus:'Música', mu:'Música', ef:'Educació Física', pi:'Projecte Integrador', sg:'Situació Global',
+}
+function compactCompetency(value) {
+  const match = normalize(value).replace(/ /g,'').match(/^([a-z]{1,8})c(\d+)$/)
+  return match ? { code: String(value).trim(), prefix:match[1], competency:Number(match[2]), subject:compactSubjects[match[1]] || '' } : null
+}
+function compactHeaderRow(rows) {
+  return rows.findIndex((row,index)=>index<30 && row.filter(cell=>compactCompetency(cell)).length>=2)
+}
 function subjectIn(value) {
   const label = normalize(value)
   const aliases = Object.entries(subjectAliases).filter(([alias]) => label === alias)
@@ -31,14 +45,35 @@ function matchStudent(name, students, manualMatches) {
 }
 function gradeLike(value) { return /^[ABCD]$|^NA$/i.test(String(value ?? '').trim()) }
 function firstDataRow(rows, students) {
+  const compactRow = compactHeaderRow(rows)
+  if (compactRow >= 0) return compactRow + 1
   return rows.findIndex(row => row.some(cell => students.some(student => normalize(student.name) === normalize(cell) || normalizedTokenKey(student.name) === normalizedTokenKey(cell))) ||
     (row.filter(gradeLike).length > 0 && row.some(cell => typeof cell === 'string' && !gradeLike(cell) && !balanceIn(cell) && !competencyIn(cell) && !subjectIn(cell) && !/^(alumn|nom|cognom)/.test(normalize(cell)))))
 }
-function getDescriptors(headers, sheetName, subjectOverride) {
+function getDescriptors(headers, sheetName, subjectOverride, body, alignment) {
+  const compactRowIndex = compactHeaderRow(headers)
+  if (compactRowIndex >= 0) {
+    const codes = headers[compactRowIndex].map((value,col)=>{const parsed=compactCompetency(value);return parsed?{...parsed,col}:null}).filter(Boolean)
+    const totalsColumns = headers.flatMap(row=>row.map((value,col)=>/^totals?(?: de)? ?(bp|be)$/.test(normalize(value))?col:null).filter(col=>col!==null))
+    const totalsStart = totalsColumns.length ? Math.min(...totalsColumns) : Infinity
+    const width = Math.max(...headers.map(row=>row.length), ...body.slice(0,100).map(row=>row.length))
+    const labelCols = Array.from({length:width},(_,col)=>col).filter(col=>col>0 && col<totalsStart && body.slice(0,200).some(row=>/^(bp|be)$/.test(normalize(row[col]))))
+    const ambiguous = codes[0]?.col === 0
+    const alignmentInfo = { firstCode:codes[0]?.code, blockCode:codes.find(item=>item.col===labelCols[0] || item.col===labelCols[0]+1)?.code }
+    if (ambiguous && !alignment) return { columns:[], compact:true, requiresAlignment:true, ...alignmentInfo }
+    const columns = labelCols.map((col,index)=>{
+      const code = alignment === 'sequence' ? codes[index] : codes.find(item=>item.col===col || item.col===col+1)
+      return code ? {col:col+1,balanceCol:col,competency:code.competency,subject:code.subject||subjectOverride||'',balance:''} : {col:col+1,balanceCol:col,competency:0,subject:'',balance:''}
+    })
+    return {columns,compact:true,requiresAlignment:false,ambiguous,...alignmentInfo}
+  }
   const width = Math.max(0, ...headers.map(row => row.length))
   const filled = headers.map(row => { let current = ''; return Array.from({length:width}, (_, i) => { if (row[i] != null && String(row[i]).trim()) current = row[i]; return current }) })
   const result = []
+  const totals = headers.flatMap(row=>row.map((value,col)=>/^totals?(?: de)? ?(bp|be)$/.test(normalize(value))?col:null).filter(col=>col!==null))
+  const totalsStart = totals.length ? Math.min(...totals) : Infinity
   for (let col = 0; col < width; col++) {
+    if (col >= totalsStart) continue
     const original = headers.map(row => row[col]).filter(cell => cell != null && String(cell).trim())
     const context = [...original.slice().reverse(), ...filled.map(row => row[col]).reverse()]
     const competency = context.map(competencyIn).find(Boolean)
@@ -47,7 +82,7 @@ function getDescriptors(headers, sheetName, subjectOverride) {
     const balance = context.map(balanceIn).find(Boolean) || balanceIn(sheetName) || ''
     result.push({col, competency, subject, balance})
   }
-  return result
+  return {columns:result,compact:false}
 }
 function nameColumnIndexes(headers, descriptors, firstRow) {
   const gradeCols = new Set(descriptors.map(item => item.col))
@@ -58,8 +93,8 @@ function nameColumnIndexes(headers, descriptors, firstRow) {
   const candidates = Array.from({length:Math.max(0,firstGrade)},(_,i)=>i).filter(i=>typeof firstRow?.[i] === 'string' && !balanceIn(firstRow[i]) && String(firstRow[i]).trim())
   return candidates.length ? candidates : [0]
 }
-export function previewTutorialBalanceImport({ sheets, students, classId, subjectOverrides = {}, manualMatches = {} }) {
-  const errors = [], unmatched = new Map(), byKey = new Map(), ignoredNames = new Set(), unsupportedSheets = []
+export function previewTutorialBalanceImport({ sheets, students, classId, subjectOverrides = {}, manualMatches = {}, headerAlignments = {} }) {
+  const errors = [], unmatched = new Map(), byKey = new Map(), ignoredNames = new Set(), unsupportedSheets = [], alignmentSheets = []
   let gradeColumns = 0
   for (const sheet of sheets) {
     const rows = sheet.data || [], sheetName = sheet.sheet || 'Full'
@@ -67,7 +102,9 @@ export function previewTutorialBalanceImport({ sheets, students, classId, subjec
     if (rows.length > 10000 || rows.some(row=>row.length>600)) { errors.push({sheet:sheetName,message:'El full excedeix el límit de files o columnes admès.'}); continue }
     const start = firstDataRow(rows, students)
     if (start < 0) { unsupportedSheets.push(sheetName); continue }
-    const headers = rows.slice(0,start), descriptors = getDescriptors(headers,sheetName,subjectOverrides[sheetName])
+    const headers = rows.slice(0,start), detection = getDescriptors(headers,sheetName,subjectOverrides[sheetName],rows.slice(start),headerAlignments[sheetName]), descriptors = detection.columns
+    if (detection.requiresAlignment || detection.ambiguous) alignmentSheets.push({sheet:sheetName,firstCode:detection.firstCode,blockCode:detection.blockCode})
+    if (detection.requiresAlignment) { errors.push({sheet:sheetName,message:'Un codi apareix a la columna dels noms. Confirma la correspondència dels codis abans d’importar.'}); continue }
     if (!descriptors.length) { unsupportedSheets.push(sheetName); continue }
     const unspecified = descriptors.filter(item=>!item.subject)
     if (unspecified.length) { errors.push({sheet:sheetName,message:'No s’ha identificat l’assignatura. Tria-la per a aquest full.'}); continue }
@@ -79,12 +116,12 @@ export function previewTutorialBalanceImport({ sheets, students, classId, subjec
     let previousName = ''
     for (let index=start;index<rows.length;index++) {
       const row=rows[index]
-      if (!row.some(cell=>cell!=null&&String(cell).trim())) {previousName='';continue}
+      if (!row.some(cell=>cell!=null&&String(cell).trim())) {if(!detection.compact)previousName='';continue}
       const rowBalance = row.find((cell,i)=> !descriptorCols.has(i) && /^(be|bp|nota (?:de )?b[ep]|balanc (?:estandard|de progres))$/.test(normalize(cell)))
       const balance=balanceIn(rowBalance)
       const name=nameColumns.map(i=>String(row[i]??'').trim()).filter(Boolean).join(' ') || (balance?previousName:'')
       if (name) previousName=name
-      const hasValues=descriptors.some(item=>row[item.col]!=null && String(row[item.col]).trim() && !['-','—','.'].includes(String(row[item.col]).trim()))
+      const hasValues=descriptors.some(item=>(item.balanceCol==null || /^(be|bp)$/.test(normalize(row[item.balanceCol]))) && row[item.col]!=null && String(row[item.col]).trim() && !['-','—','.'].includes(String(row[item.col]).trim()))
       if (!hasValues) continue
       if (!name) {errors.push({sheet:sheetName,row:index+1,message:'La fila de notes no té un alumne identificable.'});continue}
       const student=matchStudent(name,students,manualMatches),nameKey=normalize(name)
@@ -93,7 +130,7 @@ export function previewTutorialBalanceImport({ sheets, students, classId, subjec
       for (const descriptor of descriptors) {
         const raw=row[descriptor.col]
         if (raw==null || !String(raw).trim() || ['-','—','.'].includes(String(raw).trim())) continue
-        const type=descriptor.balance || balance
+        const type=descriptor.balance || (descriptor.balanceCol!=null ? balanceIn(row[descriptor.balanceCol]) : balance)
         if (!type) {errors.push({sheet:sheetName,row:index+1,message:'No s’ha distingit la columna o fila BE/BP.'});continue}
         const competencyKey=`${descriptor.subject}__c${descriptor.competency}`
         const key=`${student.id}::${competencyKey}`
@@ -115,7 +152,7 @@ export function previewTutorialBalanceImport({ sheets, students, classId, subjec
       preview.push({...target,...pair,studentName,competency})
     } catch(error) { const cell=entry.cells.BE||entry.cells.BP; errors.push({sheet:cell.sheet,row:cell.row,message:`${entry.subject} C${entry.competency}: ${error.message}`}) }
   }
-  return {updates,preview,errors,unmatched:[...unmatched.values()],ignoredStudents:ignoredNames.size,unsupportedSheets,gradeColumns,modifiedCount:updates.filter(item=>item.modified).length}
+  return {updates,preview,errors,unmatched:[...unmatched.values()],ignoredStudents:ignoredNames.size,unsupportedSheets,alignmentSheets,gradeColumns,modifiedCount:updates.filter(item=>item.modified).length}
 }
 export async function readTutorialBalanceWorkbook(file) {
   if (!/\.xlsx$/i.test(file.name || '')) throw new Error('Tria un fitxer Excel .xlsx.')

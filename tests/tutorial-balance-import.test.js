@@ -52,3 +52,43 @@ test('no es fan coincidències automàtiques si hi ha alumnes amb el mateix nom'
  const result=previewTutorialBalanceImport({sheets:[{sheet:'Notes',data:horizontal}],students:[students[0],{...students[0],id:'duplicate'}],classId:'t1'})
  assert.ok(result.unmatched.some(row=>row.name===students[0].name))
 })
+
+
+test('l’exportació amb codis compactes, etiquetes i notes en columnes separades ignora tots els totals',()=>{
+ const sheet={sheet:'Hoja1',data:[
+  ['Alumne','Llengües - Català',null,'Llengües - Castellà',null,'Totals BP',null,'Totals BE',null],
+  [null,'CATC1',null,'CASTC2',null,null,null,null,null],
+  [students[1].name,'BP','B','BP','A','A',99,'D',99],
+  [null,'BE','B','BE','D','B',88,'C',88],
+  [null,null,null,null,null,'C',77,'B',77],
+  [students[0].name,'BP','A','BP','B','A',66,'A',66],
+  [null,'BE','A','BE','B','D',55,'B',55],
+ ]}
+ const result=preview([sheet])
+ assert.deepEqual(result.errors,[]);assert.deepEqual(result.unsupportedSheets,[]);assert.equal(result.updates.length,4)
+ assert.equal(result.updates.find(row=>row.studentId==='s2'&&row.subject==='Castellà').progressGrade,'A')
+ assert.equal(result.updates.find(row=>row.studentId==='s2'&&row.subject==='Castellà').value,'D')
+ assert.equal(result.modifiedCount,1)
+})
+test('un codi a la columna de noms exigeix confirmar el desplaçament i no endevina la competència',()=>{
+ const sheet={sheet:'Hoja1',data:[
+  ['Llengües - Català','Llengües - Castellà',null,'Matemàtiques',null,'Totals BP',null],
+  ['CATC1','CATC2',null,'MATC1',null,null,null],
+  [students[0].name,'BP','B','BP','A','A',20],
+  [null,'BE','B','BE','D','B',20],
+ ]}
+ const pending=preview([sheet]);assert.equal(pending.updates.length,0);assert.equal(pending.alignmentSheets[0].firstCode,'CATC1')
+ assert.match(pending.errors[0].message,/Confirma/)
+ const sameColumn=preview([sheet],{headerAlignments:{Hoja1:'cells'}})
+ assert.deepEqual(sameColumn.errors,[])
+ assert.equal(sameColumn.updates[0].competencyKey,'Català__c2')
+ assert.equal(sameColumn.updates[1].competencyKey,'Matemàtiques__c1')
+ const ordered=preview([sheet],{headerAlignments:{Hoja1:'sequence'}})
+ assert.deepEqual(ordered.errors,[])
+ assert.equal(ordered.updates[0].competencyKey,'Català__c1')
+ assert.equal(ordered.updates[1].competencyKey,'Català__c2')
+})
+test('les columnes de totals tampoc s’arrosseguen com a competència en el format genèric',()=>{
+ const result=preview([{sheet:'Català',data:[['Alumne','C1 BE','C1 BP','Totals BP','Totals BE'],[students[0].name,'B','B',123,456]]}])
+ assert.deepEqual(result.errors,[]);assert.equal(result.updates.length,1)
+})

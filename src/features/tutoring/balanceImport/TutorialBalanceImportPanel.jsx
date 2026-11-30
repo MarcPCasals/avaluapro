@@ -5,13 +5,14 @@ import './tutorialBalanceImport.css'
 
 export function TutorialBalanceImportPanel({classId,students,onSave}) {
   const [sheets,setSheets]=useState([]),[fileName,setFileName]=useState(''),[subjectOverrides,setSubjectOverrides]=useState({}),[manualMatches,setManualMatches]=useState({})
+  const [headerAlignments,setHeaderAlignments]=useState({})
   const [busy,setBusy]=useState(false),[error,setError]=useState(''),[saved,setSaved]=useState(false),[ignoreUnsupported,setIgnoreUnsupported]=useState(false)
-  const preview=useMemo(()=>previewTutorialBalanceImport({sheets,students,classId,subjectOverrides,manualMatches}),[sheets,students,classId,subjectOverrides,manualMatches])
+  const preview=useMemo(()=>previewTutorialBalanceImport({sheets,students,classId,subjectOverrides,manualMatches,headerAlignments}),[sheets,students,classId,subjectOverrides,manualMatches,headerAlignments])
   async function upload(event) {
     const file=event.target.files?.[0]
     event.target.value=''
     if(!file)return
-    setBusy(true);setError('');setSaved(false);setSheets([]);setSubjectOverrides({});setManualMatches({});setIgnoreUnsupported(false);setFileName('')
+    setBusy(true);setError('');setSaved(false);setSheets([]);setSubjectOverrides({});setManualMatches({});setIgnoreUnsupported(false);setFileName('');setHeaderAlignments({})
     try {setSheets(await readTutorialBalanceWorkbook(file));setFileName(file.name)}
     catch(e){setError(e.message||'No s’ha pogut llegir l’Excel.')}
     finally{setBusy(false)}
@@ -29,6 +30,7 @@ export function TutorialBalanceImportPanel({classId,students,onSave}) {
     {sheets.length>0&&<>
       <p><strong>{fileName}</strong> · {sheets.length} fulls</p>
       <div className="tutorial-balance-sheets">{sheets.map(sheet=><label key={sheet.sheet}>Assignatura del full «{sheet.sheet}»<select aria-label={`Assignatura del full ${sheet.sheet}`} value={subjectOverrides[sheet.sheet]||''} disabled={busy} onChange={e=>{setSubjectOverrides(current=>({...current,[sheet.sheet]:e.target.value}));setSaved(false)}}><option value="">Detectar per les capçaleres</option>{BALANCE_SUBJECTS.map(subject=><option key={subject}>{subject}</option>)}</select></label>)}</div>
+      {preview.alignmentSheets.map(({sheet,firstCode,blockCode})=><label key={sheet}>Correspondència dels codis · {sheet}<select aria-label={`Correspondència dels codis ${sheet}`} disabled={busy} value={headerAlignments[sheet]||''} onChange={e=>{setHeaderAlignments(current=>({...current,[sheet]:e.target.value}));setSaved(false)}}><option value="">Confirma quina competència correspon al primer bloc de notes</option><option value="cells">Primer bloc: codi de la mateixa columna ({blockCode||'capçalera del bloc'})</option><option value="sequence">Primer bloc: primer codi de la capçalera ({firstCode})</option></select></label>)}
       {preview.unmatched.length>0&&<section><h4>Revisa les coincidències d’alumnes</h4><p>No es carreguen notes per ordre de fila. Indica a quin alumne correspon cada nom no reconegut o exclou-lo explícitament.</p>{preview.unmatched.map(row=><label key={row.key}>{row.name}<select aria-label={`Correspondència ${row.name}`} disabled={busy} value={manualMatches[row.key]||''} onChange={e=>{setManualMatches(current=>({...current,[row.key]:e.target.value}));setSaved(false)}}><option value="">Tria l’alumne de la tutoria</option>{students.map(student=><option key={student.id} value={student.id}>{student.name}</option>)}<option value="ignore">No importar aquest alumne</option></select></label>)}</section>}
       {preview.unsupportedSheets.length>0&&<div className="tutorial-balance-warning"><p>Fulls sense una estructura de notes BE/BP reconeguda: {preview.unsupportedSheets.join(', ')}.</p><label><input type="checkbox" checked={ignoreUnsupported} onChange={e=>setIgnoreUnsupported(e.target.checked)} disabled={busy}/>Continuar només amb els altres fulls reconeguts.</label></div>}
       {preview.errors.length>0&&<div role="alert" className="tutorial-balance-error"><strong>Cal revisar {preview.errors.length} incidències abans d’importar.</strong><ul>{preview.errors.slice(0,12).map((issue,i)=><li key={i}>{issue.sheet}{issue.row?` · fila ${issue.row}`:''}: {issue.message}</li>)}</ul></div>}

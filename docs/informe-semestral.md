@@ -45,3 +45,10 @@ BE i BP s’emmagatzemen separadament. Si coincideixen, el PDF mostra només BE.
 La nova importació sincronitza les marques de modificació dels alumnes. Una reimportació amb BE=BP retira la marca derivada per a aquella competència. Les versions semestrals ja guardades no canvien; cal generar una versió nova per incorporar les notes noves. Les versions antigues que no tenien BP no la poden reconstruir.
 
 La lectura del llibre té lloc al navegador del docent. Les proves automàtiques i visuals utilitzen un llibre fictici amb noms inventats; l’assistent no inspecciona llibres reals d’alumnat.
+
+
+### Exportació amb CATC1, CASTC1, FRC1…
+
+També es reconeix la disposició amb codis compactes a la segona fila, cada competència en una columna d’etiquetes BP/BE i una columna adjacent de notes, i noms combinats verticalment. Els codis de competència determinen l’assignatura, sense confiar en títols generals que poden estar desplaçats. Els blocs finals «Totals BP» i «Totals BE» queden exclosos, tant per a les notes com per als recomptes; AvaluaPro recalcula els resultats a partir de les competències.
+
+Si el primer codi apareix a la mateixa columna que els noms, es demana confirmar si el primer bloc de notes correspon al codi de la seva columna o al primer codi de la fila. Sense aquesta confirmació no es permet importar: cal evitar desplaçar qualificacions entre competències. La validació es fa amb llibres ficticis amb noms inventats i totals de control que no s’han d’incorporar.
