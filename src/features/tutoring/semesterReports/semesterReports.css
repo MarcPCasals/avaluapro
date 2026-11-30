@@ -6,3 +6,13 @@
 
 .semester-bulk-actions{padding:12px;border:1px solid #c8dfd4;border-radius:10px;background:#eef7f3}.semester-bulk-actions button{width:100%;justify-content:center}.semester-bulk-actions p{font-size:11px;line-height:1.5;margin:8px 0 0;color:#526c65}
 .compact-marks th{font-size:inherit;font-weight:600;letter-spacing:0;text-transform:none}.compact-marks th:first-child{width:auto}
+
+.compact-profile-charts { display: flex; align-items: stretch; margin-bottom: .45cqw; }
+.compact-profile-global { flex: 0 0 23%; font-size: 1.16cqw; }
+.compact-profile-global > div { display: flex; align-items: center; gap: .9cqw; }
+.compact-profile-global ul { list-style: none; padding: 0; margin: 0; }
+.compact-profile-area { flex: 1; min-width: 0; display: grid; justify-items: center; gap: .5cqw; font-size: 1.06cqw; }
+.compact-profile-area span { font-size: 1cqw; }
+.compact-profile-pie { width: 4.8cqw; aspect-ratio: 1; border-radius: 50%; }
+.compact-profile-global .compact-profile-pie { width: 5.7cqw; }
+.compact-profile small { display: block; }

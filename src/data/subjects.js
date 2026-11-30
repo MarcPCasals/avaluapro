@@ -92,7 +92,7 @@ export const SUBJECT_AREAS = [
   },
   {
     id: 'interdisciplinary',
-    name: 'Interdisciplinàries',
+    name: 'Transversals',
     subjects: ['Projecte Integrador', 'Situació Global'],
     defaultCompetencyCount: 4,
   },

@@ -127,6 +127,24 @@ export function gradeDistribution(rows) {
   result.percentages = Object.fromEntries(Object.entries(counts).map(([grade, count]) => [grade, result.total ? Math.round(count / result.total * 1000) / 10 : 0]))
   return result
 }
+export function reportAreaProfile(rows) {
+  const groups = new Map()
+  for (const row of rows) {
+    // Les versions antigues conserven el nom d’àrea vigent quan es van guardar.
+    const name = row.areaId === 'interdisciplinary' ? 'Transversals' : row.areaName
+    if (!groups.has(name)) groups.set(name, [])
+    groups.get(name).push(row)
+  }
+  const shortNames = { stem: 'Cientificotecn.', social: 'Socials', physical: 'Ed. física' }
+  return Array.from(groups, ([name, rows]) => {
+    const distribution = gradeDistribution(rows)
+    const counts = Object.entries(distribution.counts)
+      .filter(([, count]) => count > 0)
+      .map(([grade, count]) => `${count} ${grade}`)
+    return { name, label: shortNames[rows[0].areaId] || name, rows, distribution,
+      caption: counts.join(' · ') || 'Sense notes' }
+  })
+}
 function socialSummary(data, student, tutorialClass, config) {
   const moment = (data.tutorialSociometricMoments || []).filter(item => config.socialMomentId && config.socialMomentId !== 'current' && item.id === config.socialMomentId && item.classId === tutorialClass.id && item.capturedAt && day(item.capturedAt) <= config.endDate && (!item.studentIds || item.studentIds.includes(student.id)))
     .sort((a, b) => b.capturedAt.localeCompare(a.capturedAt))[0]

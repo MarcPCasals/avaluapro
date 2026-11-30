@@ -1,5 +1,5 @@
 import { formatTutorialReportGrade } from '../../../lib/tutorialBalanceGrades.js'
-import { GRADE_COLORS, reportDateLabel } from './semesterReport.js'
+import { GRADE_COLORS, reportAreaProfile, reportDateLabel } from './semesterReport.js'
 
 const text = value => String(value ?? '').replace(/[’‘]/g, "'").replace(/[“”]/g, '"').replace(/[–—−]/g, '-').replace(/…/g, '...').replace(/→/g, '>').replace(/[^\x20-\x7E\xA0-\xFF\n]/g, '')
 export function compactReportContent(report) {
@@ -66,6 +66,20 @@ export async function createSemesterReportsPdf(reports) {
     const shown = lines.slice(0, Math.max(1, Math.floor((h - 0.4) / lineHeight)))
     doc.text(shown, x + w / 2, y + (h - shown.length * lineHeight) / 2 + size * 0.3528 * 0.83, { align: 'center', lineHeightFactor: 1.05 })
   }
+  function pie(d, cx, cy, radius) {
+    if (d.total) {
+      let angle = -Math.PI / 2
+      for (const grade of ['A','B','C','D']) {
+        if (!d.counts[grade]) continue
+        const end = angle + d.counts[grade] / d.total * Math.PI * 2
+        const px0 = radius * Math.cos(angle), py0 = radius * Math.sin(angle)
+        const points = [[px0,py0]]; let px = px0, py = py0
+        const segments = Math.max(2, Math.ceil((end-angle)/0.04))
+        for(let i=1;i<=segments;i++){const a=angle+(end-angle)*i/segments,xx=radius*Math.cos(a),yy=radius*Math.sin(a);points.push([xx-px,yy-py]);px=xx;py=yy}
+        points.push([-px,-py]);doc.setFillColor(GRADE_COLORS[grade]);doc.lines(points,cx,cy,[1,1],'F',true);angle=end
+      }
+    } else {doc.setFillColor('#e6e9ed');doc.circle(cx,cy,radius,'F')}
+  }
   reports.forEach((report, index) => {
     if (index) doc.addPage()
     const c = compactReportContent(report), d = report.distribution, layout = compactReportLayout(report, c)
@@ -75,8 +89,8 @@ export async function createSemesterReportsPdf(reports) {
     fit(`Seguiment: ${reportDateLabel(report.startDate)} - ${reportDateLabel(report.endDate)} · Reunió: ${reportDateLabel(report.meetingDate)} · Tutors: ${report.tutors || '________________'}`, left, 30, width, 1, 7.5)
     const rows = report.academics, unit = width / rows.length
     let x = left
-    for (const area of [...new Set(rows.map(row => row.areaName))]) {
-      const areaRows = rows.filter(row => row.areaName === area)
+    const areas = reportAreaProfile(rows)
+    for (const { name: area, rows: areaRows } of areas) {
       const w = areaRows.length * unit
       cell(area, x, 35, w, 9, { bold: true, fill: '#e8f0f0', size: areaRows.length <= 3 ? 5.2 : 6.1 })
       let sx = x
@@ -96,25 +110,30 @@ export async function createSemesterReportsPdf(reports) {
     fit(c.assessed, left, 69.5, width, 1, 8, true)
     fit('C1, C2…: competències · BE/BP si són diferents · *: modificada · EX: exempta · -: pendent · NA: registrada a part', left, 73, width, 1, 6.8)
     // El bloc complet de qualificacions té 35 mm d’alçada.
-    heading('Distribució de les qualificacions', 77)
-    const cx = 23, cy = 91, radius = 10
-    if (d.total) {
-      let angle = -Math.PI / 2
-      for (const grade of ['A','B','C','D']) {
-        if (!d.counts[grade]) continue
-        const end = angle + d.counts[grade] / d.total * Math.PI * 2
-        const px0 = radius * Math.cos(angle), py0 = radius * Math.sin(angle)
-        const points = [[px0,py0]]; let px = px0, py = py0
-        const segments = Math.max(2, Math.ceil((end-angle)/0.04))
-        for(let i=1;i<=segments;i++){const a=angle+(end-angle)*i/segments,xx=radius*Math.cos(a),yy=radius*Math.sin(a);points.push([xx-px,yy-py]);px=xx;py=yy}
-        points.push([-px,-py]);doc.setFillColor(GRADE_COLORS[grade]);doc.lines(points,cx,cy,[1,1],'F',true);angle=end
+    heading('Distribució de les qualificacions · perfil per àrees', 77)
+    fit('Global', left, 82, 42, 1, 7.8, true)
+    pie(d, 19, 90, 6)
+    Object.entries(d.counts).forEach(([grade, count], i) => {
+      doc.setFillColor(GRADE_COLORS[grade])
+      doc.rect(28, 83 + i * 3.6, 1.8, 1.8, 'F')
+      fit(`${grade}: ${count} (${d.percentages[grade]}%)`, 31, 84.7 + i * 3.6, 28, 1, 7.1)
+    })
+    const chartStart = 56
+    const chartWidth = (left + width - chartStart) / areas.length
+    areas.forEach((area, i) => {
+      const center = chartStart + (i + 0.5) * chartWidth
+      const centered = (value, y, size, bold = false) => {
+        doc.setFont('helvetica', bold ? 'bold' : 'normal')
+        doc.setFontSize(size)
+        doc.setTextColor(37, 48, 59)
+        doc.text(text(value), center, y, { align: 'center' })
       }
-    } else {doc.setFillColor('#e6e9ed');doc.circle(cx,cy,radius,'F')}
-    ;['A','B','C','D'].forEach((g,i)=>{doc.setFillColor(GRADE_COLORS[g]);doc.rect(39,81+i*4.7,2,2,'F');fit(`${g}: ${d.counts[g]} (${d.percentages[g]}%)`,44,83+i*4.7,43,1,8)})
-    fit(`${d.total} amb A/B/C/D · ${d.pending} pendents · ${d.na} amb NA`, 91, 83, 107, 2, 8)
-    fit(`${d.modified} competències modificades (BE/BP o *).`, 91, 91, 107, 1, 8)
-    fit(`Exempcions: ${report.exemptSubjects.join(', ') || 'no en consten'}.`, 91, 96, 107, 2, 8)
-    fit('Percentatges sobre A/B/C/D. Notes disponibles en generar aquesta versió.', left, 104, width, 1, 6.8)
+      centered(area.label, 82, 7.3, true)
+      pie(area.distribution, center, 89, 5)
+      centered(area.caption, 98, 6.5)
+    })
+    fit(`${d.total} amb A/B/C/D · ${d.pending} pendents · ${d.na} amb NA · ${d.modified} modificades`, left, 102, width, 1, 7.3)
+    fit(`Exempcions: ${report.exemptSubjects.join(', ') || 'no en consten'}.`, left, 105, width, 2, 7)
     heading('Vincles, participació i benestar al grup', 110)
     fit(report.social.reading, left, 116, width, 3, 8.2)
     fit(c.peers, left, 127, width, 2, 8)

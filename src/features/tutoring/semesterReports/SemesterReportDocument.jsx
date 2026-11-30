@@ -1,16 +1,44 @@
 import { formatTutorialReportGrade } from '../../../lib/tutorialBalanceGrades.js'
-import { GRADE_COLORS, reportDateLabel } from './semesterReport.js'
+import { GRADE_COLORS, reportAreaProfile, reportDateLabel } from './semesterReport.js'
 import { compactReportContent, compactReportLayout } from './semesterReportPdf.js'
 const position = (top, height) => ({ top:`${top/297*100}%`,height:`${height/297*100}%` })
+function GradePie({distribution, label}) {
+  let offset = 0
+  const slices = Object.entries(distribution.counts).map(([grade, count]) => {
+    const start = offset
+    offset += distribution.total ? 100 * count / distribution.total : 0
+    return `${GRADE_COLORS[grade]} ${start}% ${offset}%`
+  })
+  return <div className="compact-profile-pie" role="img" aria-label={label}
+    style={{background: distribution.total ? `conic-gradient(${slices.join(',')})` : '#e6e9ed'}} />
+}
 export function SemesterReportDocument({report}) {
  const d=report.distribution,c=compactReportContent(report),rows=report.academics,layout=compactReportLayout(report,c)
- let offset=0
- const slices=['A','B','C','D'].map(g=>{const start=offset;offset+=d.total?d.counts[g]/d.total*100:0;return `${GRADE_COLORS[g]} ${start}% ${offset}%`})
- const areas=[...new Set(rows.map(row=>row.areaName))],subjects=[...new Set(rows.map(row=>row.subject))]
+ const areas = reportAreaProfile(rows)
+ const subjects = [...new Set(rows.map(row => row.subject))]
  return <article className="semester-document compact">
   <header className="compact-region compact-header" style={position(11,21)}><small>AVALUAPRO · INFORME SEMESTRAL · REUNIÓ AMB LA FAMÍLIA</small><h2>{report.studentName}</h2><p>{report.className} · {report.schoolYear} · {report.semester===1?'Primer':'Segon'} semestre · {report.moment==='end'?'Tancament':'Mitjan semestre'}</p><p>{reportDateLabel(report.startDate)} – {reportDateLabel(report.endDate)} · Reunió: {reportDateLabel(report.meetingDate)} · Tutors: {report.tutors||'A completar'}</p></header>
-  <section className="compact-region compact-marks" style={position(35,40)}><table aria-label="Qualificacions per àrees, assignatures i competències"><colgroup>{rows.map(row=><col key={row.key}/>)}</colgroup><thead><tr>{areas.map(area=><th colSpan={rows.filter(row=>row.areaName===area).length} key={area}>{area}</th>)}</tr><tr>{subjects.map(subject=><th colSpan={rows.filter(row=>row.subject===subject).length} key={subject}>{subject}</th>)}</tr><tr>{rows.map(row=><th key={row.key}>{row.key.match(/__c\d+$/)?.[0].slice(2).toUpperCase()}</th>)}</tr></thead><tbody><tr>{rows.map(row=><td title={`${row.subject} · ${row.competency}${row.modified?' · Modificada':''}`} key={row.key} style={{color:GRADE_COLORS[row.grade],fontSize:formatTutorialReportGrade(row).length>=3?'.8cqw':row.modified||row.exempt||row.grade==='NA'?'1cqw':undefined}}>{formatTutorialReportGrade(row)}</td>)}</tr></tbody></table><p><strong>{c.assessed}</strong></p><p>C1, C2…: competències · BE/BP si són diferents · *: modificada · EX: exempta · –: pendent · NA: registrada a part</p></section>
-  <section className="compact-region" style={position(75,30)}><h3>Distribució de les qualificacions</h3><div className="compact-metrics"><div role="img" aria-label={`Percentatges: ${['A','B','C','D'].map(g=>`${g} ${d.percentages[g]}%`).join(', ')}`} className="compact-pie" style={{background:d.total?`conic-gradient(${slices.join(',')})`:'#e6e9ed'}}/><dl>{['A','B','C','D'].map(g=><div key={g}><dt style={{color:GRADE_COLORS[g]}}>{g}</dt><dd>{d.counts[g]} ({d.percentages[g]}%)</dd></div>)}</dl><div><p>{d.total} amb A/B/C/D · {d.pending} pendents · {d.na} amb NA</p><p>{d.modified} competències modificades (BE/BP o *).</p><p>Exempcions: {report.exemptSubjects.join(', ')||'no en consten'}.</p></div></div><small>Percentatges sobre A/B/C/D. Notes disponibles en generar aquesta versió.</small></section>
+  <section className="compact-region compact-marks" style={position(35,40)}><table aria-label="Qualificacions per àrees, assignatures i competències"><colgroup>{rows.map(row=><col key={row.key}/>)}</colgroup><thead><tr>{areas.map(area=><th colSpan={area.rows.length} key={area.name}>{area.name}</th>)}</tr><tr>{subjects.map(subject=><th colSpan={rows.filter(row=>row.subject===subject).length} key={subject}>{subject}</th>)}</tr><tr>{rows.map(row=><th key={row.key}>{row.key.match(/__c\d+$/)?.[0].slice(2).toUpperCase()}</th>)}</tr></thead><tbody><tr>{rows.map(row=><td title={`${row.subject} · ${row.competency}${row.modified?' · Modificada':''}`} key={row.key} style={{color:GRADE_COLORS[row.grade],fontSize:formatTutorialReportGrade(row).length>=3?'.8cqw':row.modified||row.exempt||row.grade==='NA'?'1cqw':undefined}}>{formatTutorialReportGrade(row)}</td>)}</tr></tbody></table><p><strong>{c.assessed}</strong></p><p>C1, C2…: competències · BE/BP si són diferents · *: modificada · EX: exempta · –: pendent · NA: registrada a part</p></section>
+  <section className="compact-region compact-profile" style={position(75,33)}>
+    <h3>Distribució de les qualificacions · perfil per àrees</h3>
+    <div className="compact-profile-charts">
+      <div className="compact-profile-global">
+        <strong>Global</strong>
+        <div><GradePie distribution={d} label="Distribució global" />
+          <ul>{Object.entries(d.counts).map(([grade,count]) => <li key={grade}>
+            <b style={{color:GRADE_COLORS[grade]}}>{grade}</b> {count} ({d.percentages[grade]}%)
+          </li>)}</ul>
+        </div>
+      </div>
+      {areas.map(area => <div className="compact-profile-area" key={area.name}>
+        <strong title={area.name}>{area.label}</strong>
+        <GradePie distribution={area.distribution} label={`${area.name}: ${area.caption}`} />
+        <span>{area.caption}</span>
+      </div>)}
+    </div>
+    <small>{d.total} amb A/B/C/D · {d.pending} pendents · {d.na} amb NA · {d.modified} modificades</small>
+    <small>Exempcions: {report.exemptSubjects.join(', ') || 'no en consten'}.</small>
+  </section>
   <section className="compact-region" style={position(108,27)}><h3>Vincles, participació i benestar al grup</h3><p className="compact-lines three">{report.social.reading}</p><p className="compact-lines two">{c.peers}</p></section>
   {layout.tracking&&<section className="compact-region" style={position(layout.tracking.top,layout.tracking.height)}><h3>Seguiment tutorial</h3><p className="compact-lines five">{c.tracking}</p></section>}
   {layout.comment&&<section className="compact-region" style={position(layout.comment.top,layout.comment.height)}><h3>Valoració del tutor</h3><p className="compact-lines two">{report.comment}</p></section>}
