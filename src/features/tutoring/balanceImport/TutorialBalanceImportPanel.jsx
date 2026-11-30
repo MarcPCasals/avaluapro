@@ -40,7 +40,31 @@ export function TutorialBalanceImportPanel({classId,students,onSave}) {
       <p><strong>{fileName}</strong> · {sheets.length} fulls</p>
       <div className="tutorial-balance-sheets">{sheets.map(sheet=><label key={sheet.sheet}>Assignatura del full «{sheet.sheet}»<select aria-label={`Assignatura del full ${sheet.sheet}`} value={subjectOverrides[sheet.sheet]||''} disabled={busy} onChange={e=>{setSubjectOverrides(current=>({...current,[sheet.sheet]:e.target.value}));setSaved(false)}}><option value="">Detectar per les capçaleres</option>{BALANCE_SUBJECTS.map(subject=><option key={subject}>{subject}</option>)}</select></label>)}</div>
       {preview.alignmentSheets.map(({sheet,firstCode,blockCode})=><label key={sheet}>Correspondència dels codis · {sheet}<select aria-label={`Correspondència dels codis ${sheet}`} disabled={busy} value={headerAlignments[sheet]||''} onChange={e=>{setHeaderAlignments(current=>({...current,[sheet]:e.target.value}));setSaved(false)}}><option value="">Confirma quina competència correspon al primer bloc de notes</option><option value="cells">Primer bloc: codi de la mateixa columna ({blockCode||'capçalera del bloc'})</option><option value="sequence">Primer bloc: primer codi de la capçalera ({firstCode})</option></select></label>)}
-      {preview.unmatched.length>0&&<section><h4>Revisa les coincidències d’alumnes</h4><p>No es carreguen notes per ordre de fila. Indica a quin alumne correspon cada nom no reconegut o exclou-lo explícitament.</p>{preview.unmatched.map(row=><label key={row.key}>{row.name}<select aria-label={`Correspondència ${row.name}`} disabled={busy} value={manualMatches[row.key]||''} onChange={e=>{setManualMatches(current=>({...current,[row.key]:e.target.value}));setSaved(false)}}><option value="">Tria l’alumne de la tutoria</option>{students.map(student=><option key={student.id} value={student.id}>{student.name}</option>)}<option value="ignore">No importar aquest alumne</option></select></label>)}</section>}
+      {preview.unmatched.length > 0 && (
+        <section className="tutorial-balance-error tutorial-balance-match-review">
+          <h4>Noms pendents de revisió ({preview.unmatched.length})</h4>
+          <p>Per a cada nom de l’Excel, tria l’alumne de la tutoria que li correspon o selecciona «No importar aquest alumne».</p>
+          {preview.unmatched.map(row => (
+            <label key={row.key}>
+              {row.name}
+              <select
+                aria-label={`Correspondència ${row.name}`}
+                disabled={busy}
+                value={manualMatches[row.key] || ""}
+                onChange={event => {
+                  const studentId = event.target.value
+                  setManualMatches(current => ({ ...current, [row.key]: studentId }))
+                  setSaved(false)
+                }}
+              >
+                <option value="">Tria l’alumne de la tutoria</option>
+                {students.map(student => <option key={student.id} value={student.id}>{student.name}</option>)}
+                <option value="ignore">No importar aquest alumne</option>
+              </select>
+            </label>
+          ))}
+        </section>
+      )}
       {preview.unsupportedSheets.length>0&&<div className="tutorial-balance-warning"><p>Fulls sense una estructura de notes BE/BP reconeguda: {preview.unsupportedSheets.join(', ')}.</p><label><input type="checkbox" checked={ignoreUnsupported} onChange={e=>setIgnoreUnsupported(e.target.checked)} disabled={busy}/>Continuar només amb els altres fulls reconeguts.</label></div>}
       {preview.errors.length>0&&<div role="alert" className="tutorial-balance-error"><strong>Cal revisar {preview.errors.length} incidències abans d’importar.</strong><ul>{preview.errors.slice(0,12).map((issue,i)=><li key={i}>{issue.sheet}{issue.row?` · fila ${issue.row}`:''}: {issue.message}</li>)}</ul></div>}
       <p className="tutorial-balance-summary"><strong>{preview.updates.length} notes preparades</strong> · {preview.modifiedCount} competències modificades{preview.ignoredStudents>0?` · ${preview.ignoredStudents} alumnes exclosos`:''}</p>
