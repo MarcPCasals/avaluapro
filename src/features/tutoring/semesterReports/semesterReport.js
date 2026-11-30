@@ -61,7 +61,20 @@ export function validateReportConfig(config) {
 }
 function inPeriod(value, config) { const date = day(value); return Boolean(date && date >= config.startDate && date <= config.endDate) }
 function beforeCutoff(value, config) { return !value || day(value) <= config.endDate }
-function academicRows(data, student, tutorialClass, config) {
+export function detectReportClassLevel(tutorialClass, classes = []) {
+  const linked = classes.find(item => item.id === tutorialClass.tutorialLinkedClassId)
+  const levels = new Set()
+  const words = { primer: 1, segon: 2, tercer: 3, quart: 4 }
+  for (const name of [tutorialClass.name, linked?.name]) {
+    const normalized = String(name || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
+    // Inclou noms com «2n A», «1rC», «3.1» i «Quart». Evita els dígits d’un any escolar.
+    for (const match of normalized.matchAll(/\b(?:([1-4])(?:(?:r|n|t|er|on|rt|art)[a-f]?|\s?[a-f]|\.\d+)|(primer|segon|tercer|quart))\b/g)) {
+      levels.add(match[1] ? Number(match[1]) : words[match[2]])
+    }
+  }
+  return levels.size === 1 ? [...levels][0] : null
+}
+function academicRows(data, student, tutorialClass, config, excludedSubject) {
   const linkedId = tutorialClass.tutorialLinkedClassId || tutorialClass.id
   const linkedClass = (data.classes || []).find(item => item.id === linkedId)
   const exemptSubjects = getTutorialExemptSubjects(student)
@@ -71,6 +84,7 @@ function academicRows(data, student, tutorialClass, config) {
     .sort((a, b) => (semesterOrders.get(b.semesterId) || 1) - (semesterOrders.get(a.semesterId) || 1) || (b.order || 0) - (a.order || 0))
   const rows = []
   for (const area of SUBJECT_AREAS.filter(item => item.id !== 'tutorial')) for (const subject of area.subjects) {
+    if (subject === excludedSubject) continue
     const structure = getSubjectStructure(subject) || []
     structure.forEach((competency, index) => {
       const key = `${subject}__c${index + 1}`
@@ -141,6 +155,7 @@ export function findPreviousSemesterReport(reports, current) {
 }
 export function compareSemesterReports(previous, current) {
   if (!previous) return null
+  const currentKeys = new Set(current.academics.map(row => row.key))
   const prior = new Map(previous.academics.map(row => [row.key, row]))
   const rows = current.academics.map(row => {
     const old = prior.get(row.key)
@@ -149,13 +164,16 @@ export function compareSemesterReports(previous, current) {
     const delta = comparable ? getNumericFromGrade(row.grade) - getNumericFromGrade(old.grade) : null
     return { key: row.key, previous: old?.grade || '', current: row.grade, status: statusChanged ? 'Canvi de modificació o exempció' : !comparable ? 'Sense dues notes comparables' : delta > 0 ? 'Millora' : delta < 0 ? 'Baixa' : 'Es manté' }
   })
-  return { previousId: previous.id, previousLabel: `${previous.semester}r semestre · ${previous.moment === 'end' ? 'Tancament' : 'Seguiment'} · ${reportDateLabel(previous.endDate)}`, distribution: previous.distribution, rows, improved: rows.filter(row => row.status === 'Millora').length, stable: rows.filter(row => row.status === 'Es manté').length, declined: rows.filter(row => row.status === 'Baixa').length,
+  return { previousId: previous.id, previousLabel: `${previous.semester}r semestre · ${previous.moment === 'end' ? 'Tancament' : 'Seguiment'} · ${reportDateLabel(previous.endDate)}`, distribution: gradeDistribution(previous.academics.filter(row => currentKeys.has(row.key))), rows, improved: rows.filter(row => row.status === 'Millora').length, stable: rows.filter(row => row.status === 'Es manté').length, declined: rows.filter(row => row.status === 'Baixa').length,
     tracking: previous.tracking, social: previous.social, agreements: previous.agreements || '' }
 }
 export function buildSemesterReport({ data, student, tutorialClass, config, id = '', savedAt = new Date().toISOString() }) {
   validateReportConfig(config)
   if (!student?.id || !tutorialClass?.id) throw new Error('Selecciona un alumne i una tutoria.')
-  const academics = academicRows(data, student, tutorialClass, config)
+  const classLevel = config.classLevel ?? detectReportClassLevel(tutorialClass, data.classes)
+  if (![1, 2, 3, 4].includes(classLevel)) throw new Error('Tria el nivell de la tutoria abans de preparar l’informe.')
+  const excludedSubject = classLevel <= 2 ? 'Projecte Integrador' : 'Situació Global'
+  const academics = academicRows(data, student, tutorialClass, config, excludedSubject)
   const records = (data.tutorialRecords || []).filter(item => item.classId === tutorialClass.id && item.studentId === student.id && inPeriod(item.date, config))
   const selectedIds = new Set(config.selectedRecordIds || [])
   const evidence = records.filter(item => selectedIds.has(item.id)).map(item => ({ id: item.id, date: item.date, type: item.type, label: RECORD_LABELS[item.type] || 'Seguiment tutorial', note: clean(item.note), automatic: Boolean(item.automatic), followUpDate: item.followUpDate || '', followUpStatus: item.followUpStatus || '' })).sort((a, b) => a.date.localeCompare(b.date))
@@ -163,10 +181,10 @@ export function buildSemesterReport({ data, student, tutorialClass, config, id =
   const agendaWork = records.filter(item => item.type === 'agenda' && item.agendaKind !== 'behavior').length
   const agendaBehavior = records.filter(item => item.type === 'agenda' && item.agendaKind === 'behavior').length
   const automaticIncidents = records.filter(item => item.type === 'incident' && item.automatic).length
-  const report = { schemaVersion: REPORT_SCHEMA, id, classId: tutorialClass.id, studentId: student.id, studentName: student.name, className: tutorialClass.name, schoolYear: config.schoolYear,
+  const report = { schemaVersion: REPORT_SCHEMA, id, classId: tutorialClass.id, studentId: student.id, studentName: student.name, className: tutorialClass.name, classLevel, schoolYear: config.schoolYear,
     semester: Number(config.semester), moment: config.moment, startDate: config.startDate, endDate: config.endDate, meetingDate: config.meetingDate, savedAt,
     tutors: clean(config.tutors, 400), comment: clean(config.comment), agreements: clean(config.agreements), reviewDate: config.reviewDate || '',
-    academics, distribution: gradeDistribution(academics), exemptSubjects: getTutorialExemptSubjects(student), social: socialSummary(data, student, tutorialClass, config),
+    academics, distribution: gradeDistribution(academics), exemptSubjects: getTutorialExemptSubjects(student).filter(subject => subject !== excludedSubject), social: socialSummary(data, student, tutorialClass, config),
     tracking: { counts, agendaWork, agendaBehavior, automaticIncidents, evidence,
       summary: records.length ? `${counts.agenda} notes a l’agenda (${agendaWork} de treball i ${agendaBehavior} de comportament), ${counts.incident} fulls d’incidents${automaticIncidents ? ` (${automaticIncidents} per acumulació de notes)` : ''}, ${counts['classroom-expulsion']} expulsions d’aula i ${counts['center-expulsion']} de centre. ${counts.doip} actuacions de l’equip educatiu.` : 'No consten registres tutorials en el període seleccionat.' },
     academicNote: 'L’informe recull les qualificacions disponibles en la data de generació. Les competències pendents no es comptabilitzen com a no assolides. Les modificacions i exempcions s’indiquen explícitament.',

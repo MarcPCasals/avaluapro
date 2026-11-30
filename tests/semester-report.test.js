@@ -8,13 +8,33 @@ const make = (data = fixture, overrides = {}) => buildSemesterReport({ data, stu
 
 test('totes les competències, pendents, modificades i exempcions tenen representació explícita', () => {
   const report = make()
-  assert.ok(report.academics.length > 40)
+  assert.equal(report.academics.length, 39)
   assert.equal(report.academics.find(row => row.key === 'Català__c2').modified, true)
   assert.equal(report.academics.find(row => row.key === 'Català__c2').grade, 'B')
   assert.ok(report.academics.filter(row => row.subject === 'Música').every(row => row.exempt && !row.grade))
   assert.deepEqual(report.distribution.counts, { A: 1, B: 1, C: 1, D: 1 })
   assert.equal(report.distribution.na, 1)
   assert.equal(report.distribution.percentages.A, 25)
+})
+test('la tutoria o la classe vinculada determinen la matèria interdisciplinària i el denominador', () => {
+  const data = structuredClone(fixture)
+  data.classes[0].name = 'Tutoria 2026-2027'
+  for (const [index, group] of ['1rC', '2n A', '3.1', 'Quart'].entries()) {
+    data.classes[1].name = group
+    const report = make(data)
+    const expected = index < 2 ? 'Situació Global' : 'Projecte Integrador'
+    assert.equal(report.classLevel, index + 1)
+    assert.deepEqual([...new Set(report.academics.filter(row => row.areaId === 'interdisciplinary').map(row => row.subject))], [expected])
+    assert.equal(report.academics.length, 39)
+  }
+  data.classes[0].name = '1r A'
+  assert.throws(() => make(data), /Tria el nivell/)
+  data.classes[0].name = 'Tutoria'
+  data.classes[1].name = 'Grup 2026-2027'
+  assert.throws(() => make(data), /Tria el nivell/)
+  const manual = make(data, { classLevel: 3 })
+  assert.ok(manual.academics.some(row => row.subject === 'Projecte Integrador'))
+  assert.ok(!manual.academics.some(row => row.subject === 'Situació Global'))
 })
 test('una modificació sense nota no inventa una D i els antecedents no esdevenen notes del semestre', () => {
   const data = structuredClone(fixture); data.tutorialMarks = []; data.studentAntecedents = [{ studentId: data.students[0].id, lastLookGrade: 'A' }]
@@ -125,7 +145,7 @@ test('el resum tutorial omet els zeros i les estadístiques parcials de versions
   report.tracking.absenceCount = 2
   report.tracking.absenceHours = 2
   assert.equal(compactReportContent(report).tracking, content)
-  assert.equal(compactReportContent(report).assessed, 'Competències avaluades: 4/43')
+  assert.equal(compactReportContent(report).assessed, 'Competències avaluades: 4/39')
 })
 
 test('sense seguiment ni valoració el PDF no imprimeix els blocs buits i manté els acords', async () => {
