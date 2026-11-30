@@ -1,4 +1,6 @@
 import { SeatingNextNotes } from './SeatingNextNotes'
+import { TutorialBalanceImportPanel } from './balanceImport/TutorialBalanceImportPanel.jsx'
+import { getTutorialBalanceGrades, formatTutorialReportGrade } from '../../lib/tutorialBalanceGrades.js'
 import './doipEditor.css'
 import { SemesterReportsWorkspace } from './semesterReports/SemesterReportsWorkspace'
 import { SEATING_SCOPES, getActiveSeatingPlans } from './activeSeatingPlans'
@@ -1106,6 +1108,8 @@ function getStoredTutorialCompetencyGradeSource(tutorialMarks, classId, studentI
       mark.competencyKey === competency.key,
   )
   if (directMark?.value) {
+    const balance = getTutorialBalanceGrades(directMark)
+    if (balance) return { ...balance, hasBalanceGrades: true, source: balance.modified ? 'modified' : 'manual', trackingSummary: directMark.source?.trackingSummary || null }
     return directMark.modified || directMark.source?.modified
       ? {
           source: 'modified',
@@ -1198,11 +1202,12 @@ function getTutorialCompetencyGradeSource({
   if (isStudentExemptFromSubject(student, subject)) {
     return { source: 'exempt', value: '' }
   }
+  const storedGrade = getStoredTutorialCompetencyGradeSource(tutorialMarks, classId, studentId, subject, competency)
+  if (storedGrade?.hasBalanceGrades) return storedGrade
   if (student?.tutorialModifiedCompetencies?.includes(competency.key)) {
     return { source: 'modified', value: 'D', modified: true }
   }
 
-  const storedGrade = getStoredTutorialCompetencyGradeSource(tutorialMarks, classId, studentId, subject, competency)
   if (storedGrade) return storedGrade
 
   const linkedGrade = getLinkedEvaluationCompetencyGradeSource({ competency, evaluationContext, studentId, subject })
@@ -1408,6 +1413,7 @@ function summarizeTutorialData({
           areaName: subjectOption.areaName,
           subject: subjectOption.subject,
           competencyName: competency.name,
+          ...(gradeSource.hasBalanceGrades ? { standardGrade: gradeSource.standardGrade, progressGrade: gradeSource.progressGrade, modified: gradeSource.modified } : {}),
           grade,
           score,
           sourceLabel: gradeSource.utName || 'Dades manuals',
@@ -3469,6 +3475,8 @@ function TutoringBulkImportModal({
   return (
     <Modal onClose={onClose} size="xl" title="Importació massiva de tutoria">
       <div className="tutorial-bulk-import-panel">
+        <TutorialBalanceImportPanel classId={classId} students={students} onSave={onSave} />
+        <details className="tutorial-legacy-import"><summary>Altres opcions: plantilla anterior, CSV o enganxar notes</summary>
         <section className="excel-import-help">
           <FileSpreadsheet size={22} />
           <div>
@@ -3614,6 +3622,7 @@ function TutoringBulkImportModal({
             Importar totes les notes
           </button>
         </footer>
+        </details>
       </div>
     </Modal>
   )
@@ -3901,7 +3910,7 @@ function TutorialReportDocument({
                         <strong>{row.subject}</strong>
                         <span>{row.competencyName}</span>
                       </div>
-                      <span className={gradeClassName(row.grade)}>{row.grade}</span>
+                      <span className={gradeClassName(row.grade)}>{formatTutorialReportGrade(row)}</span>
                     </div>
                   ))}
                 </section>
@@ -8122,6 +8131,7 @@ export function TutoringView() {
                                     </option>
                                   ))}
                                 </select>
+                                {gradeSource.hasBalanceGrades && gradeSource.modified && <small className="tutorial-linked-ut">BE {gradeSource.standardGrade} · BP {gradeSource.progressGrade}</small>}
                                 {gradeSource.source === 'linked' && (
                                   <small className="tutorial-linked-ut">{gradeSource.utName || 'Última mirada'}</small>
                                 )}

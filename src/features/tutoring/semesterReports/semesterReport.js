@@ -1,3 +1,4 @@
+import { getTutorialBalanceGrades } from '../../../lib/tutorialBalanceGrades.js'
 import { SUBJECT_AREAS, getSubjectStructure, canonicalizeSubjectName } from '../../../data/subjects.js'
 import { calculateGrade, getNumericFromGrade } from '../../../lib/grades.js'
 import { getTutorialExemptSubjects } from '../../../lib/tutorialExemptions.js'
@@ -75,11 +76,13 @@ function academicRows(data, student, tutorialClass, config) {
     structure.forEach((competency, index) => {
       const key = `${subject}__c${index + 1}`
       const exempt = exemptSubjects.includes(canonicalizeSubjectName(subject))
-      let modified = Boolean(student.tutorialModifiedCompetencies?.includes(key)), grade, source = '', tracking = null
+      let modified = Boolean(student.tutorialModifiedCompetencies?.includes(key)), grade, source = '', tracking = null, balanceGrades = null
       const marks = (data.tutorialMarks || []).filter(mark => mark.classId === tutorialClass.id && mark.studentId === student.id && canonicalizeSubjectName(mark.subject) === subject)
       const direct = marks.find(mark => mark.competencyKey === key && validGrades.has(mark.value))
       if (direct) {
-        grade = direct.value; modified ||= Boolean(direct.modified || direct.source?.modified)
+        balanceGrades = getTutorialBalanceGrades(direct)
+        grade = balanceGrades?.value || direct.value
+        modified = balanceGrades ? balanceGrades.modified : modified || Boolean(direct.modified || direct.source?.modified)
         source = direct.source?.sourceUtName || 'Avaluació tutorial'; tracking = direct.source?.trackingSummary || null
       } else {
         grade = calculateGrade(competency.criteria.map((_, ci) => marks.find(mark => mark.criterionKey === `${key}__ca${ci + 1}`)?.value).filter(Boolean))
@@ -95,7 +98,7 @@ function academicRows(data, student, tutorialClass, config) {
           }
         }
       }
-      rows.push({ key, areaId: area.id, areaName: area.name, subject, competency: competency.name, grade: exempt ? '' : grade, modified: !exempt && modified, exempt, source: exempt ? 'Exempció' : source, tracking: exempt ? null : tracking })
+      rows.push({ key, areaId: area.id, areaName: area.name, subject, competency: competency.name, grade: exempt ? '' : grade, modified: !exempt && modified, exempt, source: exempt ? 'Exempció' : source, tracking: exempt ? null : tracking, ...(!exempt && balanceGrades ? { standardGrade: balanceGrades.standardGrade, progressGrade: balanceGrades.progressGrade } : {}) })
     })
   }
   return rows

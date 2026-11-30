@@ -1,3 +1,4 @@
+import { formatTutorialReportGrade } from '../../../lib/tutorialBalanceGrades.js'
 import { GRADE_COLORS, reportDateLabel } from './semesterReport.js'
 
 const text = value => String(value ?? '').replace(/[’‘]/g, "'").replace(/[“”]/g, '"').replace(/[–—−]/g, '-').replace(/…/g, '...').replace(/→/g, '>').replace(/[^\x20-\x7E\xA0-\xFF\n]/g, '')
@@ -90,14 +91,14 @@ export async function createSemesterReportsPdf(reports) {
         subjectRows.forEach((row, j) => {
           const cx = sx + j * unit
           cell(row.key.match(/__c\d+$/)?.[0].slice(2).toUpperCase() || '', cx, 54, unit, 5, { size: 6.1 })
-          const grade = row.exempt ? 'EX' : row.grade || '-'
-          cell(`${grade}${row.modified ? '*' : ''}`, cx, 59, unit, 7, { size: row.modified || row.exempt || row.grade === 'NA' ? 6.4 : 8, bold: true, color: GRADE_COLORS[row.grade] || '#445560' })
+          const grade = formatTutorialReportGrade(row)
+          cell(grade, cx, 59, unit, 7, { size: grade.length >= 4 ? 4.6 : grade.length >= 3 ? 5.4 : grade.length >= 2 ? 6.4 : 8, bold: true, color: GRADE_COLORS[row.grade] || '#445560' })
         })
         sx += subjectRows.length * unit
       }
       x += w
     }
-    fit('C1, C2…: competències de cada assignatura · * Modificada · EX: exempta · - Pendent · NA: qualificació registrada a part', left, 70, width, 1, 6.8)
+    fit('C1, C2…: competències · BE/BP si són diferents · *: modificada · EX: exempta · -: pendent · NA: registrada a part', left, 70, width, 1, 6.8)
     // El bloc complet de qualificacions té 35 mm d’alçada.
     heading('Distribució de les qualificacions', 76)
     const cx = 23, cy = 91, radius = 10
@@ -115,7 +116,7 @@ export async function createSemesterReportsPdf(reports) {
     } else {doc.setFillColor('#e6e9ed');doc.circle(cx,cy,radius,'F')}
     ;['A','B','C','D'].forEach((g,i)=>{doc.setFillColor(GRADE_COLORS[g]);doc.rect(39,81+i*4.7,2,2,'F');fit(`${g}: ${d.counts[g]} (${d.percentages[g]}%)`,44,83+i*4.7,43,1,8)})
     fit(`${d.total} amb A/B/C/D · ${d.pending} pendents · ${d.na} amb NA`, 91, 83, 107, 2, 8)
-    fit(`${d.modified} competències modificades (* a la graella).`, 91, 91, 107, 1, 8)
+    fit(`${d.modified} competències modificades (BE/BP o *).`, 91, 91, 107, 1, 8)
     fit(`Exempcions: ${report.exemptSubjects.join(', ') || 'no en consten'}.`, 91, 96, 107, 2, 8)
     fit('Percentatges sobre A/B/C/D. Notes disponibles en generar aquesta versió.', left, 104, width, 1, 6.8)
     heading('Vincles, participació i benestar al grup', 110)

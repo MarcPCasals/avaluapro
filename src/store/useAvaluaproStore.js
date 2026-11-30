@@ -1,3 +1,4 @@
+import { getTutorialBalanceGrades, resolveBalanceGrades } from '../lib/tutorialBalanceGrades.js'
 import { buildActionNoteMark } from '../lib/actionNotes'
 import { assignActiveSeatingPlan, getActiveSeatingPlans } from '../features/tutoring/activeSeatingPlans'
 import { buildActionGradeMark, isActionGradedMark, recalculateActionCriteria } from '../lib/actionGrades'
@@ -3303,6 +3304,7 @@ export const useAvaluaproStore = create((set, get) => ({
               mark.id === existing.id
                 ? {
                     ...mark,
+                    ...(getTutorialBalanceGrades(mark) ? { standardGrade: null, progressGrade: null, modified: false } : {}),
                     competencyKey: competencyKey || mark.competencyKey,
                     criterionKey: criterionKey || mark.criterionKey,
                     value: cleanValue,
@@ -3325,9 +3327,14 @@ export const useAvaluaproStore = create((set, get) => ({
             ]
         : state.tutorialMarks.filter((mark) => mark.id !== existing?.id)
 
-      return { tutorialMarks }
+      return {
+        tutorialMarks,
+        ...(getTutorialBalanceGrades(existing) ? { students: state.students.map(student => student.id === studentId
+          ? { ...student, tutorialModifiedCompetencies: (student.tutorialModifiedCompetencies || []).filter(key => key !== targetKey), updatedAt: new Date().toISOString() }
+          : student) } : {}),
+      }
     })
-    await persistCollections(set, get, ['tutorialMarks'])
+    await persistCollections(set, get, getTutorialBalanceGrades(existingMark) ? ['tutorialMarks', 'students'] : ['tutorialMarks'])
   },
 
   importTutorialMarks: async (updates) => {
@@ -3340,6 +3347,7 @@ export const useAvaluaproStore = create((set, get) => ({
         competencyKey: update.competencyKey,
         modified: Boolean(update.modified),
         value: update.value || '',
+        ...((update.standardGrade || update.progressGrade) ? resolveBalanceGrades(update.standardGrade, update.progressGrade) : {}),
       }))
       .filter((update) => update.classId && update.studentId && update.subject && update.competencyKey)
     if (cleanUpdates.length === 0) return
@@ -3369,14 +3377,24 @@ export const useAvaluaproStore = create((set, get) => ({
             criterionKey: null,
             source: update.source || null,
             modified: Boolean(update.modified),
+            ...(getTutorialBalanceGrades(update) ? { standardGrade: update.standardGrade, progressGrade: update.progressGrade } : {}),
             value: update.value,
             updatedAt: now,
           })),
       ]
 
-      return { tutorialMarks }
+      const pairedUpdates = cleanUpdates.filter(getTutorialBalanceGrades)
+      if (!pairedUpdates.length) return { tutorialMarks }
+      const students = state.students.map(student => {
+        const updates = pairedUpdates.filter(update => update.studentId === student.id)
+        if (!updates.length) return student
+        const modified = new Set(student.tutorialModifiedCompetencies || [])
+        updates.forEach(update => update.modified ? modified.add(update.competencyKey) : modified.delete(update.competencyKey))
+        return { ...student, tutorialModifiedCompetencies: [...modified], updatedAt: now }
+      })
+      return { tutorialMarks, students }
     })
-    await persistCollections(set, get, ['tutorialMarks'])
+    await persistCollections(set, get, cleanUpdates.some(getTutorialBalanceGrades) ? ['tutorialMarks', 'students'] : ['tutorialMarks'], { throwOnError: true })
   },
 
   createTeacherGradePackage: (classId = get().ui.activeClassId) =>

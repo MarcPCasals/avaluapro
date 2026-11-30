@@ -156,3 +156,18 @@ test('sense nom disponible mostra el correu vinculat, sense inventar un nom', ()
   const cls={id:'tutorial',sharedTutoringSpaceId:'space',sharedTutoringMemberEmails:['owner@example.invalid','cotutor@example.invalid']}
   assert.equal(getSemesterReportTutors(data,cls),'Tutor fictici · cotutor@example.invalid')
 })
+
+
+test('el PDF mostra només BE quan coincideix amb BP i BE/BP quan difereixen', async () => {
+  const data=structuredClone(fixture)
+  data.tutorialMarks[0]={...data.tutorialMarks[0],value:'B',standardGrade:'B',progressGrade:'B',modified:false}
+  data.tutorialMarks[1]={...data.tutorialMarks[1],value:'D',standardGrade:'D',progressGrade:'A',modified:true}
+  const report=make(data)
+  const unchanged=report.academics.find(row=>row.key==='Català__c1'),modified=report.academics.find(row=>row.key==='Català__c2')
+  assert.equal(unchanged.modified,false);assert.equal(modified.modified,true)
+  assert.equal(report.distribution.counts.D,2)
+  const doc=await createSemesterReportsPdf([report])
+  assert.equal(doc.getNumberOfPages(),1)
+  const content=doc.internal.pages.flat().join('\n')
+  assert.match(content,/D\/A/);assert.doesNotMatch(content,/B\/B/)
+})

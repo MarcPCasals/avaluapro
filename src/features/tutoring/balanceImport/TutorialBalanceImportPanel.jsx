@@ -1,0 +1,42 @@
+import { useMemo, useState } from 'react'
+import { FileSpreadsheet, CheckCircle2 } from 'lucide-react'
+import { BALANCE_SUBJECTS, previewTutorialBalanceImport, readTutorialBalanceWorkbook } from './tutorialBalanceImport.js'
+import './tutorialBalanceImport.css'
+
+export function TutorialBalanceImportPanel({classId,students,onSave}) {
+  const [sheets,setSheets]=useState([]),[fileName,setFileName]=useState(''),[subjectOverrides,setSubjectOverrides]=useState({}),[manualMatches,setManualMatches]=useState({})
+  const [busy,setBusy]=useState(false),[error,setError]=useState(''),[saved,setSaved]=useState(false),[ignoreUnsupported,setIgnoreUnsupported]=useState(false)
+  const preview=useMemo(()=>previewTutorialBalanceImport({sheets,students,classId,subjectOverrides,manualMatches}),[sheets,students,classId,subjectOverrides,manualMatches])
+  async function upload(event) {
+    const file=event.target.files?.[0]
+    event.target.value=''
+    if(!file)return
+    setBusy(true);setError('');setSaved(false);setSheets([]);setSubjectOverrides({});setManualMatches({});setIgnoreUnsupported(false);setFileName('')
+    try {setSheets(await readTutorialBalanceWorkbook(file));setFileName(file.name)}
+    catch(e){setError(e.message||'No s’ha pogut llegir l’Excel.')}
+    finally{setBusy(false)}
+  }
+  async function save() {
+    setBusy(true);setError('')
+    try{await onSave(preview.updates);setSaved(true)}catch(e){setError(e.message||'No s’han pogut guardar les notes.')}
+    finally{setBusy(false)}
+  }
+  const canSave=preview.updates.length>0&&!preview.errors.length&&!preview.unmatched.length&&(!preview.unsupportedSheets.length||ignoreUnsupported)&&!busy&&!saved
+  return <section className="tutorial-balance-import" aria-label="Importar Excel BE i BP">
+    <header><FileSpreadsheet size={24}/><div><h3>Importar Excel de notes · BE i BP</h3><p>Carrega el llibre .xlsx. Les notes s’assignen per alumne, assignatura i competència, i podràs revisar-les abans de desar.</p></div></header>
+    <p>Si BE i BP coincideixen, l’informe mostra una sola nota. Si són diferents, la competència és modificada i s’hi mostren BE/BP. BE es fa servir per al formatget.</p>
+    <label className="secondary-action file-action"><FileSpreadsheet size={17}/>{busy?'Llegint…':'Carregar Excel de notes (.xlsx)'}<input aria-label="Carregar Excel BE BP" accept=".xlsx" type="file" onChange={upload} disabled={busy}/></label>
+    {sheets.length>0&&<>
+      <p><strong>{fileName}</strong> · {sheets.length} fulls</p>
+      <div className="tutorial-balance-sheets">{sheets.map(sheet=><label key={sheet.sheet}>Assignatura del full «{sheet.sheet}»<select aria-label={`Assignatura del full ${sheet.sheet}`} value={subjectOverrides[sheet.sheet]||''} disabled={busy} onChange={e=>{setSubjectOverrides(current=>({...current,[sheet.sheet]:e.target.value}));setSaved(false)}}><option value="">Detectar per les capçaleres</option>{BALANCE_SUBJECTS.map(subject=><option key={subject}>{subject}</option>)}</select></label>)}</div>
+      {preview.unmatched.length>0&&<section><h4>Revisa les coincidències d’alumnes</h4><p>No es carreguen notes per ordre de fila. Indica a quin alumne correspon cada nom no reconegut o exclou-lo explícitament.</p>{preview.unmatched.map(row=><label key={row.key}>{row.name}<select aria-label={`Correspondència ${row.name}`} disabled={busy} value={manualMatches[row.key]||''} onChange={e=>{setManualMatches(current=>({...current,[row.key]:e.target.value}));setSaved(false)}}><option value="">Tria l’alumne de la tutoria</option>{students.map(student=><option key={student.id} value={student.id}>{student.name}</option>)}<option value="ignore">No importar aquest alumne</option></select></label>)}</section>}
+      {preview.unsupportedSheets.length>0&&<div className="tutorial-balance-warning"><p>Fulls sense una estructura de notes BE/BP reconeguda: {preview.unsupportedSheets.join(', ')}.</p><label><input type="checkbox" checked={ignoreUnsupported} onChange={e=>setIgnoreUnsupported(e.target.checked)} disabled={busy}/>Continuar només amb els altres fulls reconeguts.</label></div>}
+      {preview.errors.length>0&&<div role="alert" className="tutorial-balance-error"><strong>Cal revisar {preview.errors.length} incidències abans d’importar.</strong><ul>{preview.errors.slice(0,12).map((issue,i)=><li key={i}>{issue.sheet}{issue.row?` · fila ${issue.row}`:''}: {issue.message}</li>)}</ul></div>}
+      <p className="tutorial-balance-summary"><strong>{preview.updates.length} notes preparades</strong> · {preview.modifiedCount} competències modificades{preview.ignoredStudents>0?` · ${preview.ignoredStudents} alumnes exclosos`:''}</p>
+      {preview.preview.length>0&&<div className="tutorial-balance-preview"><table><thead><tr><th>Alumne</th><th>Assignatura</th><th>Competència</th><th>BE</th><th>BP</th><th>A l’informe</th></tr></thead><tbody>{preview.preview.slice(0,100).map(row=><tr key={`${row.studentId}-${row.competencyKey}`}><th>{row.studentName}</th><td>{row.subject}</td><td>C{row.competency}</td><td>{row.standardGrade}</td><td>{row.progressGrade}</td><td><strong>{row.modified?`${row.standardGrade}/${row.progressGrade}`:row.standardGrade}</strong>{row.modified&&<small>Modificada</small>}</td></tr>)}</tbody></table>{preview.preview.length>100&&<p>Es mostren les primeres 100 notes de {preview.preview.length} preparades.</p>}</div>}
+      <button type="button" className="primary-action" disabled={!canSave} onClick={save}><CheckCircle2 size={17}/>{saved?'Notes importades':busy?'Desant…':`Importar ${preview.updates.length} notes BE/BP`}</button>
+      {saved&&<p role="status">Notes importades. Ja pots generar l’informe semestral amb BE i BP.</p>}
+    </>}
+    {error&&<p role="alert" className="tutorial-balance-error">{error}</p>}
+  </section>
+}

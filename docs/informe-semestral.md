@@ -34,3 +34,14 @@ Els acords manuscrits no s’incorporen automàticament a l’aplicació. Es pod
 - `npm run dev:assistance`, obrir només l’origen indicat amb `?semester-reports-demo`.
 
 La demostració usa dades explícitament fictícies i versions només en memòria. La verificació autenticada amb dades reals correspon a Marc.
+
+
+## Excel amb BE i BP
+
+A **Tutoria → Avaluació tutorial → Importar totes les matèries** es pot carregar un `.xlsx` amb capçaleres d’assignatura, C1/C2… i BE/BP. L’importador reconeix capçaleres agrupades, parells de columnes, files BE/BP separades i llibres amb diversos fulls. Si no identifica la matèria, demana triar-la. Les correspondències d’alumnes són per nom; mai per posició de fila. Els casos no reconeguts requereixen correspondència o exclusió explícita abans de desar.
+
+BE i BP s’emmagatzemen separadament. Si coincideixen, el PDF mostra només BE. Si difereixen, mostra BE/BP i marca la competència com a modificada. Les diferències amb BE diferent de D s’aturen perquè contradiuen el criteri indicat per Marc. Les parelles incompletes també s’avisen. Les estadístiques i el formatget utilitzen BE una sola vegada per competència.
+
+La nova importació sincronitza les marques de modificació dels alumnes. Una reimportació amb BE=BP retira la marca derivada per a aquella competència. Les versions semestrals ja guardades no canvien; cal generar una versió nova per incorporar les notes noves. Les versions antigues que no tenien BP no la poden reconstruir.
+
+La lectura del llibre té lloc al navegador del docent. Les proves automàtiques i visuals utilitzen un llibre fictici amb noms inventats; l’assistent no inspecciona llibres reals d’alumnat.

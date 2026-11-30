@@ -59,6 +59,24 @@ test('rebutja un alumne aliè a la tutoria abans de persistir cap versió', asyn
   await assert.rejects(store.getState().saveTutorialSemesterReports([{ ...draft(), studentId: 'outsider' }]), /no pertany/)
   assert.equal(store.getState().tutorialSemesterReports.length, 2)
 })
+test('les dues notes BE/BP persisteixen i arriben a la versió semestral sense alterar altres competències', async () => {
+  const state=store.getState(),person=semesterFixture.students[0],tutorialClass=semesterFixture.classes[0]
+  const otherBefore=state.tutorialMarks.find(mark=>mark.competencyKey==='Matemàtiques__c1')
+  await state.importTutorialMarks([{classId:tutorialClass.id,studentId:person.id,subject:'Català',competencyKey:'Català__c1',standardGrade:'D',progressGrade:'B',value:'D',modified:true,source:{type:'excel-be-bp'}}])
+  const stored=(await db.loadDataset()).tutorialMarks.find(mark=>mark.studentId===person.id&&mark.competencyKey==='Català__c1')
+  assert.equal(stored.value,'D');assert.equal(stored.standardGrade,'D');assert.equal(stored.progressGrade,'B');assert.equal(stored.modified,true)
+  assert.ok((await db.loadDataset()).students.find(item=>item.id===person.id).tutorialModifiedCompetencies.includes('Català__c1'))
+  assert.deepEqual(store.getState().tutorialMarks.find(mark=>mark.competencyKey==='Matemàtiques__c1'),otherBefore)
+  const report=buildSemesterReport({data:store.getState(),student:person,tutorialClass,config:defaultReportConfig(new Date('2026-11-29T12:00:00Z'))})
+  const row=report.academics.find(item=>item.key==='Català__c1')
+  assert.equal(row.grade,'D');assert.equal(row.progressGrade,'B');assert.equal(row.modified,true)
+  await assert.rejects(state.importTutorialMarks([{classId:tutorialClass.id,studentId:person.id,subject:'Català',competencyKey:'Català__c1',standardGrade:'B',progressGrade:'A'}]),/BE no és D/)
+  await store.getState().updateTutorialMark({classId:tutorialClass.id,studentId:person.id,subject:'Català',competencyKey:'Català__c1',value:'A'})
+  const edited=(await db.loadDataset()).tutorialMarks.find(mark=>mark.studentId===person.id&&mark.competencyKey==='Català__c1')
+  assert.equal(edited.progressGrade,null);assert.equal(edited.modified,false)
+  assert.ok(!(await db.loadDataset()).students.find(item=>item.id===person.id).tutorialModifiedCompetencies.includes('Català__c1'))
+})
+
 test('supressió de l’alumne neteja els informes locals i la persistència', async () => {
   await store.getState().deleteStudent(semesterFixture.students[0].id)
   assert.equal(store.getState().tutorialSemesterReports.length, 0)
