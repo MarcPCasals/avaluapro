@@ -50,7 +50,7 @@ export function SemesterReportDocument({report}) {
         <small>{d.total} amb A/B/C/D · {d.pending} pendents · {d.na} amb NA · {d.modified} modificades</small>
         <small>Exempcions: {report.exemptSubjects.join(', ') || 'no en consten'}.</small>
       </div>
-      <div className="compact-radar-panel"><strong>{RADAR_SCALE}</strong><AreaRadar areas={areas} /></div>
+      <div className="compact-radar-panel"><AreaRadar areas={areas} /></div>
     </div>
   </section>
   <section className="compact-region" style={position(108,27 + layout.supportLines * 3.6)}><h3>Vincles, participació i benestar al grup</h3><p className="compact-lines three">{report.social.reading}</p><p className="compact-lines two">{c.peers}</p>{c.support && <p>{c.support}</p>}</section>

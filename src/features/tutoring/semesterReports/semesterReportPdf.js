@@ -1,4 +1,4 @@
-import { areaRadar, RADAR_SCALE } from './areaRadar.js'
+import { areaRadar } from './areaRadar.js'
 import { formatTutorialReportGrade } from '../../../lib/tutorialBalanceGrades.js'
 import { GRADE_COLORS, reportAreaProfile, reportDateLabel } from './semesterReport.js'
 
@@ -123,7 +123,6 @@ export async function createSemesterReportsPdf(reports) {
     })
     const { axes, rings, segments } = areaRadar(areas)
     const cx = 143, cy = 94
-    fit(RADAR_SCALE, 109, 80.6, 88, 1, 7.6, true)
     function radarLine(a, b) { doc.line(cx + a.x, cy + a.y, cx + b.x, cy + b.y) }
     doc.setLineWidth(0.32)
     for (const { grade, points } of rings) {
