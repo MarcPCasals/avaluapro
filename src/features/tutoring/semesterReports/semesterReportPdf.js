@@ -24,13 +24,15 @@ export function compactReportContent(report) {
   return {
     assessed: `Competències avaluades: ${report.distribution.total}/${report.academics.length}`,
     peers: names ? `Vincles positius per contrastar: ${names}${peers.length > 3 ? `; i ${peers.length - 3} més` : ''}.` : '',
+    support: report.social.supportPeers?.length ? 'Vincles per acompanyar: ' + report.social.supportPeers.join(', ') + '.' : '',
     tracking: parts.join(' '),
     comparison: report.comparison ? `${report.comparison.improved} competències milloren, ${report.comparison.stable} es mantenen i ${report.comparison.declined} baixen. Primer semestre → actual: ${['A','B','C','D'].map(g => `${g} ${report.comparison.distribution.percentages[g]}% → ${report.distribution.percentages[g]}%`).join(' · ')}. Només competències amb notes i situacions comparables.` : 'Encara no hi ha una versió guardada del primer semestre del mateix curs amb què comparar.',
   }
 }
 // La previsualització i el PDF recuperen el mateix espai per als acords.
 export function compactReportLayout(report, content = compactReportContent(report)) {
-  let cursor = 137
+  const supportLines = content.support ? Math.max(2, Math.min(6, Math.ceil(content.support.length / 95))) : 0
+  let cursor = 137 + supportLines * 3.6
   const tracking = content.tracking ? { top: cursor, height: 23 } : null
   if (tracking) cursor += tracking.height
   const comment = report.comment?.trim() ? { top: cursor, height: 17 } : null
@@ -39,7 +41,7 @@ export function compactReportLayout(report, content = compactReportContent(repor
   if (comparison) cursor += comparison.height
   const agreementsTop = cursor + 2
   const writingTop = agreementsTop + (report.agreements?.trim() ? 16 : 9)
-  return { tracking, comment, comparison, agreementsTop, writingTop, writingBottom: 251, groupHeight: (251 - writingTop) / 3 }
+  return { supportLines, tracking, comment, comparison, agreementsTop, writingTop, writingBottom: 251, groupHeight: (251 - writingTop) / 3 }
 }
 export async function createSemesterReportsPdf(reports) {
   if (!reports.length) throw new Error('No hi ha informes per descarregar.')
@@ -123,9 +125,13 @@ export async function createSemesterReportsPdf(reports) {
     const cx = 143, cy = 94
     fit(RADAR_SCALE, 109, 80.6, 88, 1, 7.6, true)
     function radarLine(a, b) { doc.line(cx + a.x, cy + a.y, cx + b.x, cy + b.y) }
+    doc.setLineWidth(0.32)
+    for (const { grade, points } of rings) {
+      doc.setDrawColor(GRADE_COLORS[grade])
+      points.forEach((point, i) => radarLine(point, points[(i + 1) % points.length]))
+    }
     doc.setDrawColor(183, 199, 204)
     doc.setLineWidth(0.2)
-    for (const ring of rings) ring.forEach((point, i) => radarLine(point, ring[(i + 1) % ring.length]))
     for (const axis of axes) {
       radarLine({ x: 0, y: 0 }, axis)
       doc.setFont('helvetica', 'normal')
@@ -137,11 +143,21 @@ export async function createSemesterReportsPdf(reports) {
     segments.forEach(([a,b]) => radarLine(a,b))
     doc.setFillColor(24, 95, 86)
     for (const { point } of axes) if (point) doc.circle(cx + point.x, cy + point.y, 0.75, 'F')
+    doc.setFont('helvetica', 'bold')
+    doc.setFontSize(6.7)
+    for (const { grade, label } of rings) {
+      if (!label) continue
+      const { x, y } = label
+      doc.setFillColor(255, 255, 255)
+      doc.circle(cx + x, cy + y, 1.18, 'F')
+      doc.text(grade, cx + x, cy + y + 0.77, { align: 'center' })
+    }
     fit(`${d.total} amb A/B/C/D · ${d.pending} pendents · ${d.na} amb NA · ${d.modified} modificades`, left, 101, 83, 1, 7)
     fit(`Exempcions: ${report.exemptSubjects.join(', ') || 'no en consten'}.`, left, 104, 85, 2, 7)
     heading('Vincles, participació i benestar al grup', 110)
     fit(report.social.reading, left, 116, width, 3, 8.2)
     fit(c.peers, left, 127, width, 2, 8)
+    if (c.support) fit(c.support, left, 134, width, layout.supportLines, 8)
     if (layout.tracking) {
       heading('Seguiment tutorial', layout.tracking.top + 2)
       fit(c.tracking, left, layout.tracking.top + 8, width, 5, 8)

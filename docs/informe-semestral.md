@@ -11,7 +11,7 @@ El botó de descàrrega conjunta és a la part superior, abans del selector indi
 - Notes de totes les competències del currículum tutorial, agrupades per àrees i assignatures. Es prioritzen les notes tutorials; la matèria vinculada utilitza l’última UT disponible fins al semestre seleccionat. Els antecedents no s’utilitzen com a notes del semestre.
 - Percentatges A/B/C/D sobre competències amb aquestes qualificacions. NA, pendents i exempcions s’informen separadament. Una modificació sense nota no es converteix en D.
 - Modificacions per competència i exempcions d’assignatura (el model vigent és per assignatura completa).
-- Síntesi social descriptiva, amb tacte i sense categories ni recomptes de rebuig. Per defecte pot incloure noms de companys amb vincles positius; es poden ocultar. Es pot triar un moment sociomètric guardat o les relacions actuals disponibles, i substituir la síntesi per una valoració pròpia.
+- Síntesi social descriptiva, amb tacte i sense categories ni recomptes de rebuig. Els noms dels companys amb vincles positius i els de «Vincles per acompanyar» es poden mostrar o ocultar per separat. Es pot triar un moment sociomètric guardat o les relacions actuals disponibles, i substituir la síntesi per una valoració pròpia.
 - El seguiment omet les categories amb zero registres. Si no hi ha seguiment per mostrar, el bloc desapareix. La valoració del tutor només es mostra si s’ha escrit i ocupa dues línies; l’espai recuperat amplia els acords manuscrits.
 - Recomptes tutorials dins del període, distinció treball/comportament i fulls per acumulació. Els textos qualitatius només es publiquen al document si el tutor els selecciona.
 - Sota la taula, el recompte mostra les competències amb A/B/C/D sobre el total de competències de la graella.

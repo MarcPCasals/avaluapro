@@ -48,7 +48,7 @@ export function defaultReportConfig(now = new Date()) {
   const month = Number(today.slice(5, 7)), year = Number(today.slice(0, 4))
   const firstYear = month >= 8 ? year : year - 1
   const semester = month >= 2 && month <= 7 ? 2 : 1
-  return { schoolYear: `${firstYear}-${firstYear + 1}`, semester, moment: 'mid', startDate: `${semester === 1 ? firstYear : firstYear + 1}-${semester === 1 ? '09-01' : '02-01'}`, endDate: today, meetingDate: today, tutors: '', comment: '', agreements: '', reviewDate: '', selectedRecordIds: [], showPositiveNames: true }
+  return { schoolYear: `${firstYear}-${firstYear + 1}`, semester, moment: 'mid', startDate: `${semester === 1 ? firstYear : firstYear + 1}-${semester === 1 ? '09-01' : '02-01'}`, endDate: today, meetingDate: today, tutors: '', comment: '', agreements: '', reviewDate: '', selectedRecordIds: [], showPositiveNames: true, showSupportNames: true }
 }
 export function validateReportConfig(config) {
   if (!/^\d{4}-\d{4}$/.test(config.schoolYear) || Number(config.schoolYear.slice(5)) !== Number(config.schoolYear.slice(0, 4)) + 1) throw new Error('Indica el curs amb el format 2026-2027.')
@@ -172,12 +172,17 @@ function socialSummary(data, student, tutorialClass, config) {
     const peer = roster.find(item => item.id === id)
     return { name: peer?.name || '', work: positive.some(item => item.type === 'positive' && [item.sourceStudentId, item.targetStudentId].includes(id)), reciprocal: positive.some(item => item.sourceStudentId === student.id && item.targetStudentId === id) && positive.some(item => item.sourceStudentId === id && item.targetStudentId === student.id) }
   }).filter(item => item.name) : []
-  const hasTensions = related.some(item => item.type === 'avoid')
+  const supportPeerIds = new Set(related.filter(item => item.type === 'avoid')
+    .map(item => item.sourceStudentId === student.id ? item.targetStudentId : item.sourceStudentId))
+  const supportPeers = config.showSupportNames
+    ? roster.filter(peer => supportPeerIds.has(peer.id) && peer.name).map(peer => peer.name)
+    : []
+  const hasTensions = supportPeerIds.size > 0
   const reading = !hasData ? 'La informació disponible encara no és suficient per descriure els vincles amb el grup. Convé contrastar com s’hi sent l’alumne.'
     : positive.length === 0 ? 'Convé continuar afavorint oportunitats de participació i vincles segurs amb el grup, i escoltar com viu l’alumne les relacions a classe.'
       : hasTensions ? 'Hi ha vincles positius que poden ajudar a sentir-se a gust al grup. També convé acompanyar algunes dinàmiques de convivència i contrastar en quins contextos necessita més suport.'
         : 'Es registren vincles positius amb el grup que poden afavorir la participació i el treball compartit. És útil contrastar amb l’alumne com viu aquestes relacions.'
-  return { hasData, reading: clean(config.socialComment) || reading, positivePeers, source: moment ? `${moment.label} · ${reportDateLabel(day(moment.capturedAt))}` : 'Relacions registrades disponibles en generar l’informe', date: day(moment?.capturedAt || ''), context: 'Les relacions registrades són indicis per conversar; no confirmen per si soles una amistat ni com se sent l’alumne.' }
+  return { hasData, reading: clean(config.socialComment) || reading, positivePeers, supportPeers, source: moment ? `${moment.label} · ${reportDateLabel(day(moment.capturedAt))}` : 'Relacions registrades disponibles en generar l’informe', date: day(moment?.capturedAt || ''), context: 'Les relacions registrades són indicis per conversar; no confirmen per si soles una amistat ni com se sent l’alumne.' }
 }
 export function findPreviousSemesterReport(reports, current) {
   if (Number(current.semester) !== 2) return null

@@ -78,11 +78,13 @@ test('el seguiment es limita al període i les evidències són seleccionades ex
   assert.equal(make().tracking.bySubject, undefined)
   assert.equal(make().tracking.absenceHours, undefined)
 })
-test('síntesi amb tacte, companys positius inclosos i cap nom procedent d’incompatibilitats', () => {
+test('síntesi amb tacte, noms dels vincles positius i dels vincles per acompanyar', () => {
   const social = make().social
   assert.doesNotMatch(social.reading, /rebutjat|aïllat|rebuig/i)
   assert.deepEqual(social.positivePeers.map(item => item.name), ['Alumne fictici 02'])
-  assert.doesNotMatch(JSON.stringify(social), /Alumne fictici 03/)
+  assert.deepEqual(social.supportPeers, ['Alumne fictici 03'])
+  assert.match(compactReportContent(make()).support, /Vincles per acompanyar: Alumne fictici 03/)
+  assert.deepEqual(make(fixture, { showSupportNames: false }).social.supportPeers, [])
   assert.equal(make(fixture, { showPositiveNames: false }).social.positivePeers.length, 0)
 })
 test('sense vincles registrats indica informació insuficient', () => {
@@ -124,7 +126,8 @@ test('PDF A4 real amb signatures surant al final i sense dades internes de rebui
   assert.equal(doc.getNumberOfPages(), 1)
   const pdf = doc.internal.pages.flat().join('\n')
   assert.match(pdf, /Acords de la reunió/); assert.match(pdf, /Pares \/ tutors legals/)
-  assert.doesNotMatch(pdf, /Alumne fictici 03|Rebutjat|rebuigs rebuts/)
+  assert.match(pdf, /Vincles per acompanyar: Alumne fictici 03/)
+  assert.doesNotMatch(pdf, /Rebutjat|rebuigs rebuts/)
 })
 
 test('les notes vinculades reconeixen el codi i respecten el semestre seleccionat', () => {

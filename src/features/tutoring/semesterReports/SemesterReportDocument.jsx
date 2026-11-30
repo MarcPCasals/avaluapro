@@ -17,13 +17,17 @@ function AreaRadar({areas}) {
   const {axes, rings, segments} = areaRadar(areas)
   return <svg className="compact-area-radar" viewBox="-51 -14 102 28" role="img"
     aria-label={RADAR_SCALE + '. ' + axes.map(axis => axis.label).join(', ')}>
-    {rings.map((ring,i) => <polygon key={i} points={ring.map(p => `${p.x},${p.y}`).join(' ')} fill="none" stroke="#b7c7cc" strokeWidth=".2" />)}
+    {rings.map(({grade, points}) => <polygon key={grade} points={points.map(p => `${p.x},${p.y}`).join(' ')} fill="none" stroke={GRADE_COLORS[grade]} strokeWidth=".32" />)}
     {axes.map(axis => <g key={axis.label}>
       <line x1="0" y1="0" x2={axis.x} y2={axis.y} stroke="#b7c7cc" strokeWidth=".2" />
       <text x={axis.x + Math.sign(axis.x)*1.5} y={axis.y+.8} textAnchor={axis.x<0?'end':'start'} fontSize="2.6" fill="#263b45">{axis.label}</text>
     </g>)}
     {segments.map(([a,b],i) => <line key={i} x1={a.x} y1={a.y} x2={b.x} y2={b.y} stroke="#24766b" strokeWidth=".6" />)}
     {axes.filter(axis=>axis.point).map(axis=><circle key={axis.label} cx={axis.point.x} cy={axis.point.y} r=".75" fill="#185f56" />)}
+    {rings.map(({grade, label}) => label && (
+      <text key={grade} x={label.x} y={label.y + .77} textAnchor="middle" fontWeight="700" fontSize="2.35"
+        stroke="white" strokeWidth=".65" paintOrder="stroke" fill="#263b45">{grade}</text>
+    ))}
   </svg>
 }
 export function SemesterReportDocument({report}) {
@@ -49,7 +53,7 @@ export function SemesterReportDocument({report}) {
       <div className="compact-radar-panel"><strong>{RADAR_SCALE}</strong><AreaRadar areas={areas} /></div>
     </div>
   </section>
-  <section className="compact-region" style={position(108,27)}><h3>Vincles, participació i benestar al grup</h3><p className="compact-lines three">{report.social.reading}</p><p className="compact-lines two">{c.peers}</p></section>
+  <section className="compact-region" style={position(108,27 + layout.supportLines * 3.6)}><h3>Vincles, participació i benestar al grup</h3><p className="compact-lines three">{report.social.reading}</p><p className="compact-lines two">{c.peers}</p>{c.support && <p>{c.support}</p>}</section>
   {layout.tracking&&<section className="compact-region" style={position(layout.tracking.top,layout.tracking.height)}><h3>Seguiment tutorial</h3><p className="compact-lines five">{c.tracking}</p></section>}
   {layout.comment&&<section className="compact-region" style={position(layout.comment.top,layout.comment.height)}><h3>Valoració del tutor</h3><p className="compact-lines two">{report.comment}</p></section>}
   {layout.comparison&&<section className="compact-region" style={position(layout.comparison.top,layout.comparison.height)}><h3>Progressió respecte al primer semestre</h3><p className="compact-lines three">{c.comparison}</p></section>}
