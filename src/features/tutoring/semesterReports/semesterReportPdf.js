@@ -1,3 +1,4 @@
+import { areaRadar, RADAR_SCALE } from './areaRadar.js'
 import { formatTutorialReportGrade } from '../../../lib/tutorialBalanceGrades.js'
 import { GRADE_COLORS, reportAreaProfile, reportDateLabel } from './semesterReport.js'
 
@@ -118,22 +119,26 @@ export async function createSemesterReportsPdf(reports) {
       doc.rect(28, 83 + i * 3.6, 1.8, 1.8, 'F')
       fit(`${grade}: ${count} (${d.percentages[grade]}%)`, 31, 84.7 + i * 3.6, 28, 1, 7.1)
     })
-    const chartStart = 56
-    const chartWidth = (left + width - chartStart) / areas.length
-    areas.forEach((area, i) => {
-      const center = chartStart + (i + 0.5) * chartWidth
-      const centered = (value, y, size, bold = false) => {
-        doc.setFont('helvetica', bold ? 'bold' : 'normal')
-        doc.setFontSize(size)
-        doc.setTextColor(37, 48, 59)
-        doc.text(text(value), center, y, { align: 'center' })
-      }
-      centered(area.label, 82, 7.3, true)
-      pie(area.distribution, center, 89, 5)
-      centered(area.caption, 98, 6.5)
-    })
-    fit(`${d.total} amb A/B/C/D · ${d.pending} pendents · ${d.na} amb NA · ${d.modified} modificades`, left, 102, width, 1, 7.3)
-    fit(`Exempcions: ${report.exemptSubjects.join(', ') || 'no en consten'}.`, left, 105, width, 2, 7)
+    const { axes, rings, segments } = areaRadar(areas)
+    const cx = 143, cy = 94
+    fit(RADAR_SCALE, 109, 80.6, 88, 1, 7.6, true)
+    function radarLine(a, b) { doc.line(cx + a.x, cy + a.y, cx + b.x, cy + b.y) }
+    doc.setDrawColor(183, 199, 204)
+    doc.setLineWidth(0.2)
+    for (const ring of rings) ring.forEach((point, i) => radarLine(point, ring[(i + 1) % ring.length]))
+    for (const axis of axes) {
+      radarLine({ x: 0, y: 0 }, axis)
+      doc.setFont('helvetica', 'normal')
+      doc.setFontSize(7.3)
+      doc.text(text(axis.label), cx + axis.x + Math.sign(axis.x) * 1.5, cy + axis.y + 0.8, { align: axis.x < 0 ? 'right' : 'left' })
+    }
+    doc.setDrawColor(36, 118, 107)
+    doc.setLineWidth(0.6)
+    segments.forEach(([a,b]) => radarLine(a,b))
+    doc.setFillColor(24, 95, 86)
+    for (const { point } of axes) if (point) doc.circle(cx + point.x, cy + point.y, 0.75, 'F')
+    fit(`${d.total} amb A/B/C/D · ${d.pending} pendents · ${d.na} amb NA · ${d.modified} modificades`, left, 101, 83, 1, 7)
+    fit(`Exempcions: ${report.exemptSubjects.join(', ') || 'no en consten'}.`, left, 104, 85, 2, 7)
     heading('Vincles, participació i benestar al grup', 110)
     fit(report.social.reading, left, 116, width, 3, 8.2)
     fit(c.peers, left, 127, width, 2, 8)

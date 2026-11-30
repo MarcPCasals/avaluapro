@@ -61,18 +61,32 @@ export function validateReportConfig(config) {
 }
 function inPeriod(value, config) { const date = day(value); return Boolean(date && date >= config.startDate && date <= config.endDate) }
 function beforeCutoff(value, config) { return !value || day(value) <= config.endDate }
-export function detectReportClassLevel(tutorialClass, classes = []) {
+function detectReportClass(tutorialClass, classes = []) {
+  const cycles = new Set()
   const linked = classes.find(item => item.id === tutorialClass.tutorialLinkedClassId)
   const levels = new Set()
   const words = { primer: 1, segon: 2, tercer: 3, quart: 4 }
   for (const name of [tutorialClass.name, linked?.name]) {
-    const normalized = String(name || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
+    let normalized = String(name || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
+    normalized = normalized.replace(/\b(1r|primer|2n|segon)\s+cicle\b/g, (_, ordinal) => {
+      cycles.add(['1r', 'primer'].includes(ordinal) ? 1 : 2)
+      return ' '
+    })
     // Inclou noms com «2n A», «1rC», «3.1» i «Quart». Evita els dígits d’un any escolar.
     for (const match of normalized.matchAll(/\b(?:([1-4])(?:(?:r|n|t|er|on|rt|art)[a-f]?|\s?[a-f]|\.\d+)|(primer|segon|tercer|quart))\b/g)) {
       levels.add(match[1] ? Number(match[1]) : words[match[2]])
     }
   }
-  return levels.size === 1 ? [...levels][0] : null
+  for (const level of levels) cycles.add(reportCycleForLevel(level))
+  return { level: levels.size === 1 ? [...levels][0] : null, cycle: cycles.size === 1 ? [...cycles][0] : null }
+}
+export function detectReportCycle(tutorialClass, classes) {
+  return detectReportClass(tutorialClass, classes).cycle
+}
+function reportCycleForLevel(level) {
+  if (level === 1 || level === 2) return 1
+  if (level === 3 || level === 4) return 2
+  return null
 }
 function academicRows(data, student, tutorialClass, config, excludedSubject) {
   const linkedId = tutorialClass.tutorialLinkedClassId || tutorialClass.id
@@ -138,11 +152,10 @@ export function reportAreaProfile(rows) {
   const shortNames = { stem: 'Cientificotecn.', social: 'Socials', physical: 'Ed. física' }
   return Array.from(groups, ([name, rows]) => {
     const distribution = gradeDistribution(rows)
-    const counts = Object.entries(distribution.counts)
-      .filter(([, count]) => count > 0)
-      .map(([grade, count]) => `${count} ${grade}`)
-    return { name, label: shortNames[rows[0].areaId] || name, rows, distribution,
-      caption: counts.join(' · ') || 'Sense notes' }
+    const sum = Object.entries(distribution.counts).reduce(
+      (total, [grade, count]) => total + getNumericFromGrade(grade) * count, 0)
+    const average = distribution.total ? sum / distribution.total : null
+    return { name, label: shortNames[rows[0].areaId] || name, rows, average }
   })
 }
 function socialSummary(data, student, tutorialClass, config) {
@@ -188,9 +201,11 @@ export function compareSemesterReports(previous, current) {
 export function buildSemesterReport({ data, student, tutorialClass, config, id = '', savedAt = new Date().toISOString() }) {
   validateReportConfig(config)
   if (!student?.id || !tutorialClass?.id) throw new Error('Selecciona un alumne i una tutoria.')
-  const classLevel = config.classLevel ?? detectReportClassLevel(tutorialClass, data.classes)
-  if (![1, 2, 3, 4].includes(classLevel)) throw new Error('Tria el nivell de la tutoria abans de preparar l’informe.')
-  const excludedSubject = classLevel <= 2 ? 'Projecte Integrador' : 'Situació Global'
+  const detected = detectReportClass(tutorialClass, data.classes)
+  const classLevel = config.classLevel ?? detected.level
+  const classCycle = config.classCycle ?? reportCycleForLevel(config.classLevel) ?? detected.cycle
+  if (![1, 2].includes(classCycle)) throw new Error('Tria el cicle de la tutoria abans de preparar l’informe.')
+  const excludedSubject = classCycle === 1 ? 'Projecte Integrador' : 'Situació Global'
   const academics = academicRows(data, student, tutorialClass, config, excludedSubject)
   const records = (data.tutorialRecords || []).filter(item => item.classId === tutorialClass.id && item.studentId === student.id && inPeriod(item.date, config))
   const selectedIds = new Set(config.selectedRecordIds || [])
@@ -199,7 +214,7 @@ export function buildSemesterReport({ data, student, tutorialClass, config, id =
   const agendaWork = records.filter(item => item.type === 'agenda' && item.agendaKind !== 'behavior').length
   const agendaBehavior = records.filter(item => item.type === 'agenda' && item.agendaKind === 'behavior').length
   const automaticIncidents = records.filter(item => item.type === 'incident' && item.automatic).length
-  const report = { schemaVersion: REPORT_SCHEMA, id, classId: tutorialClass.id, studentId: student.id, studentName: student.name, className: tutorialClass.name, classLevel, schoolYear: config.schoolYear,
+  const report = { schemaVersion: REPORT_SCHEMA, id, classId: tutorialClass.id, studentId: student.id, studentName: student.name, className: tutorialClass.name, classCycle, classLevel: reportCycleForLevel(classLevel) === classCycle ? classLevel : null, schoolYear: config.schoolYear,
     semester: Number(config.semester), moment: config.moment, startDate: config.startDate, endDate: config.endDate, meetingDate: config.meetingDate, savedAt,
     tutors: clean(config.tutors, 400), comment: clean(config.comment), agreements: clean(config.agreements), reviewDate: config.reviewDate || '',
     academics, distribution: gradeDistribution(academics), exemptSubjects: getTutorialExemptSubjects(student).filter(subject => subject !== excludedSubject), social: socialSummary(data, student, tutorialClass, config),

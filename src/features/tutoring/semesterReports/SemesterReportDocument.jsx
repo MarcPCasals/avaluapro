@@ -1,3 +1,4 @@
+import { areaRadar, RADAR_SCALE } from './areaRadar.js'
 import { formatTutorialReportGrade } from '../../../lib/tutorialBalanceGrades.js'
 import { GRADE_COLORS, reportAreaProfile, reportDateLabel } from './semesterReport.js'
 import { compactReportContent, compactReportLayout } from './semesterReportPdf.js'
@@ -11,6 +12,19 @@ function GradePie({distribution, label}) {
   })
   return <div className="compact-profile-pie" role="img" aria-label={label}
     style={{background: distribution.total ? `conic-gradient(${slices.join(',')})` : '#e6e9ed'}} />
+}
+function AreaRadar({areas}) {
+  const {axes, rings, segments} = areaRadar(areas)
+  return <svg className="compact-area-radar" viewBox="-51 -14 102 28" role="img"
+    aria-label={RADAR_SCALE + '. ' + axes.map(axis => axis.label).join(', ')}>
+    {rings.map((ring,i) => <polygon key={i} points={ring.map(p => `${p.x},${p.y}`).join(' ')} fill="none" stroke="#b7c7cc" strokeWidth=".2" />)}
+    {axes.map(axis => <g key={axis.label}>
+      <line x1="0" y1="0" x2={axis.x} y2={axis.y} stroke="#b7c7cc" strokeWidth=".2" />
+      <text x={axis.x + Math.sign(axis.x)*1.5} y={axis.y+.8} textAnchor={axis.x<0?'end':'start'} fontSize="2.6" fill="#263b45">{axis.label}</text>
+    </g>)}
+    {segments.map(([a,b],i) => <line key={i} x1={a.x} y1={a.y} x2={b.x} y2={b.y} stroke="#24766b" strokeWidth=".6" />)}
+    {axes.filter(axis=>axis.point).map(axis=><circle key={axis.label} cx={axis.point.x} cy={axis.point.y} r=".75" fill="#185f56" />)}
+  </svg>
 }
 export function SemesterReportDocument({report}) {
  const d=report.distribution,c=compactReportContent(report),rows=report.academics,layout=compactReportLayout(report,c)
@@ -29,15 +43,11 @@ export function SemesterReportDocument({report}) {
             <b style={{color:GRADE_COLORS[grade]}}>{grade}</b> {count} ({d.percentages[grade]}%)
           </li>)}</ul>
         </div>
+        <small>{d.total} amb A/B/C/D · {d.pending} pendents · {d.na} amb NA · {d.modified} modificades</small>
+        <small>Exempcions: {report.exemptSubjects.join(', ') || 'no en consten'}.</small>
       </div>
-      {areas.map(area => <div className="compact-profile-area" key={area.name}>
-        <strong title={area.name}>{area.label}</strong>
-        <GradePie distribution={area.distribution} label={`${area.name}: ${area.caption}`} />
-        <span>{area.caption}</span>
-      </div>)}
+      <div className="compact-radar-panel"><strong>{RADAR_SCALE}</strong><AreaRadar areas={areas} /></div>
     </div>
-    <small>{d.total} amb A/B/C/D · {d.pending} pendents · {d.na} amb NA · {d.modified} modificades</small>
-    <small>Exempcions: {report.exemptSubjects.join(', ') || 'no en consten'}.</small>
   </section>
   <section className="compact-region" style={position(108,27)}><h3>Vincles, participació i benestar al grup</h3><p className="compact-lines three">{report.social.reading}</p><p className="compact-lines two">{c.peers}</p></section>
   {layout.tracking&&<section className="compact-region" style={position(layout.tracking.top,layout.tracking.height)}><h3>Seguiment tutorial</h3><p className="compact-lines five">{c.tracking}</p></section>}

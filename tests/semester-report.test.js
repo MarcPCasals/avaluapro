@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { semesterFixture as fixture } from '../assistencia/src/semesterReportsSynthetic.js'
-import { buildSemesterReport, compareSemesterReports, defaultReportConfig, findPreviousSemesterReport, gradeDistribution, getSemesterReportTutors, prepareSemesterReportVersion, validateReportConfig } from '../src/features/tutoring/semesterReports/semesterReport.js'
+import { buildSemesterReport, compareSemesterReports, defaultReportConfig, findPreviousSemesterReport, gradeDistribution, reportAreaProfile, getSemesterReportTutors, prepareSemesterReportVersion, validateReportConfig } from '../src/features/tutoring/semesterReports/semesterReport.js'
 import { compactReportContent, createSemesterReportsPdf } from '../src/features/tutoring/semesterReports/semesterReportPdf.js'
 const config = { ...defaultReportConfig(new Date('2026-11-29T12:00:00Z')), tutors: 'Tutors ficticis', selectedRecordIds: ['r1', 'r4'] }
 const make = (data = fixture, overrides = {}) => buildSemesterReport({ data, student: data.students[0], tutorialClass: data.classes[0], config: { ...config, ...overrides }, savedAt: '2026-11-29T12:00:00Z' })
@@ -28,13 +28,32 @@ test('la tutoria o la classe vinculada determinen la matèria interdisciplinàri
     assert.equal(report.academics.length, 39)
   }
   data.classes[0].name = '1r A'
-  assert.throws(() => make(data), /Tria el nivell/)
+  assert.throws(() => make(data), /Tria el cicle/)
   data.classes[0].name = 'Tutoria'
   data.classes[1].name = 'Grup 2026-2027'
-  assert.throws(() => make(data), /Tria el nivell/)
-  const manual = make(data, { classLevel: 3 })
+  assert.throws(() => make(data), /Tria el cicle/)
+  const manual = make(data, { classCycle: 2 })
+  assert.equal(manual.classLevel, null)
   assert.ok(manual.academics.some(row => row.subject === 'Projecte Integrador'))
   assert.ok(!manual.academics.some(row => row.subject === 'Situació Global'))
+})
+test('«2n cicle» identifica PI sense atribuir un nivell concret', () => {
+  const data = structuredClone(fixture)
+  data.classes[0].name = 'Tutoria 2n cicle'
+  data.classes[1].name = 'Grup fictici'
+  assert.equal(make(data).classCycle, 2)
+  assert.equal(make(data).classLevel, null)
+  assert.ok(make(data).academics.some(row => row.subject === 'Projecte Integrador'))
+})
+test('el radar calcula la mitjana de BE i deixa buits els eixos sense notes avaluades', () => {
+  const rows = [
+    { areaName: 'Llengües', grade: 'D', modified: true, progressGrade: 'A' },
+    { areaName: 'Llengües', grade: 'B' },
+    { areaName: 'Llengües', grade: 'NA' },
+    { areaName: 'Llengües', grade: 'A', exempt: true },
+    { areaName: 'Artística', grade: '' },
+  ]
+  assert.deepEqual(reportAreaProfile(rows).map(area => area.average), [2, null])
 })
 test('una modificació sense nota no inventa una D i els antecedents no esdevenen notes del semestre', () => {
   const data = structuredClone(fixture); data.tutorialMarks = []; data.studentAntecedents = [{ studentId: data.students[0].id, lastLookGrade: 'A' }]
