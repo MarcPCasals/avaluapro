@@ -1,3 +1,4 @@
+import { BALANCE_TEMPLATE_AREAS, downloadTutorialBalanceTemplate } from './tutorialBalanceTemplate.js'
 import { useMemo, useState } from 'react'
 import { FileSpreadsheet, CheckCircle2 } from 'lucide-react'
 import { BALANCE_SUBJECTS, previewTutorialBalanceImport, readTutorialBalanceWorkbook } from './tutorialBalanceImport.js'
@@ -5,9 +6,15 @@ import './tutorialBalanceImport.css'
 
 export function TutorialBalanceImportPanel({classId,students,onSave}) {
   const [sheets,setSheets]=useState([]),[fileName,setFileName]=useState(''),[subjectOverrides,setSubjectOverrides]=useState({}),[manualMatches,setManualMatches]=useState({})
+  const [templateArea,setTemplateArea]=useState('all'),[templateBusy,setTemplateBusy]=useState(false)
   const [headerAlignments,setHeaderAlignments]=useState({})
   const [busy,setBusy]=useState(false),[error,setError]=useState(''),[saved,setSaved]=useState(false),[ignoreUnsupported,setIgnoreUnsupported]=useState(false)
   const preview=useMemo(()=>previewTutorialBalanceImport({sheets,students,classId,subjectOverrides,manualMatches,headerAlignments}),[sheets,students,classId,subjectOverrides,manualMatches,headerAlignments])
+  async function downloadTemplate() {
+    setTemplateBusy(true);setError('')
+    try{await downloadTutorialBalanceTemplate(templateArea)}catch(e){setError(e.message||'No s’ha pogut preparar la plantilla.')}
+    finally{setTemplateBusy(false)}
+  }
   async function upload(event) {
     const file=event.target.files?.[0]
     event.target.value=''
@@ -26,6 +33,8 @@ export function TutorialBalanceImportPanel({classId,students,onSave}) {
   return <section className="tutorial-balance-import" aria-label="Importar Excel BE i BP">
     <header><FileSpreadsheet size={24}/><div><h3>Importar Excel de notes · BE i BP</h3><p>Carrega el llibre .xlsx. Les notes s’assignen per alumne, assignatura i competència, i podràs revisar-les abans de desar.</p></div></header>
     <p>Si BE i BP coincideixen, l’informe mostra una sola nota. Si són diferents, la competència és modificada i s’hi mostren BE/BP. BE es fa servir per al formatget.</p>
+    <section className="tutorial-balance-template"><h4>1. Descarrega la plantilla Excel</h4><label>Àrea de la plantilla<select aria-label="Àrea de la plantilla BE BP" value={templateArea} disabled={templateBusy} onChange={e=>setTemplateArea(e.target.value)}><option value="all">Totes les àrees</option>{BALANCE_TEMPLATE_AREAS.map(area=><option key={area.id} value={area.id}>{area.name}</option>)}</select></label><button type="button" className="secondary-action" disabled={templateBusy} onClick={downloadTemplate}><FileSpreadsheet size={17}/>{templateBusy?'Preparant plantilla…':'Descarregar plantilla Excel BE/BP'}</button><p>Plantilla buida, sense dades d’alumnat. Enganxa el bloc de dades a partir d’<strong>A4</strong>, incloent-hi els noms i les files BP/BE, seguint l’ordre de les assignatures de la plantilla. Pots enganxar-hi tot el grup: el full s’amplia automàticament. Conserva les tres files de capçaleres i no copiïs els totals. Després carrega el fitxer aquí.</p></section>
+    <h4>2. Carrega l’Excel amb les notes</h4>
     <label className="secondary-action file-action"><FileSpreadsheet size={17}/>{busy?'Llegint…':'Carregar Excel de notes (.xlsx)'}<input aria-label="Carregar Excel BE BP" accept=".xlsx" type="file" onChange={upload} disabled={busy}/></label>
     {sheets.length>0&&<>
       <p><strong>{fileName}</strong> · {sheets.length} fulls</p>

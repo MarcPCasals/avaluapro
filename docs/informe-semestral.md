@@ -44,11 +44,21 @@ BE i BP s’emmagatzemen separadament. Si coincideixen, el PDF mostra només BE.
 
 La nova importació sincronitza les marques de modificació dels alumnes. Una reimportació amb BE=BP retira la marca derivada per a aquella competència. Les versions semestrals ja guardades no canvien; cal generar una versió nova per incorporar les notes noves. Les versions antigues que no tenien BP no la poden reconstruir.
 
-La lectura del llibre té lloc al navegador del docent. Les proves automàtiques i visuals utilitzen un llibre fictici amb noms inventats; l’assistent no inspecciona llibres reals d’alumnat.
+La lectura del llibre té lloc al navegador del docent. Les proves automàtiques i visuals utilitzen llibres ficticis amb noms inventats.
+
+### Plantilla descarregable
+
+El mateix importador permet descarregar una plantilla `.xlsx` buida per a totes les àrees o per a una àrea concreta. Inclou àrees, assignatures, codis de competència i un parell de files BP/BE. Les tres capçaleres i la columna dels noms queden immobilitzades. No inclou noms, notes ni totals.
+
+Cal enganxar el bloc de dades des d’**A4**, incloent-hi els noms i les files BP/BE, seguint l’ordre de les assignatures. Enganxar tot el grup amplia el full; el parell de files inicial només indica la disposició. Es conserven les tres capçaleres i s’exclouen els totals de l’origen. La plantilla general manté l’ordre Català, Castellà, Francès, Anglès, Matemàtiques, CFN, CHS, Tecnologia, Visual i Plàstica, Música i Educació Física; al final afegeix Projecte Integrador i Situació Global.
+
+Comprovacions: `node --test tests/tutorial-balance-import.test.js tests/tutorial-balance-template.test.js`, descàrrega real al navegador d’assistència, relectura de la plantilla buida i importació d’una còpia emplenada amb dades fictícies.
 
 
 ### Exportació amb CATC1, CASTC1, FRC1…
 
 També es reconeix la disposició amb codis compactes a la segona fila, cada competència en una columna d’etiquetes BP/BE i una columna adjacent de notes, i noms combinats verticalment. Els codis de competència determinen l’assignatura, sense confiar en títols generals que poden estar desplaçats. Els blocs finals «Totals BP» i «Totals BE» queden exclosos, tant per a les notes com per als recomptes; AvaluaPro recalcula els resultats a partir de les competències.
+
+Quan els codis són una llista seguida d’una columna per competència però les dades ocupen dues columnes, l’associació es fa per l’ordre dels blocs BP/BE. Els títols de totals d’aquesta capçalera compactada no es fan servir com a límit físic de les dades.
 
 Si el primer codi apareix a la mateixa columna que els noms, es demana confirmar si el primer bloc de notes correspon al codi de la seva columna o al primer codi de la fila. Sense aquesta confirmació no es permet importar: cal evitar desplaçar qualificacions entre competències. La validació es fa amb llibres ficticis amb noms inventats i totals de control que no s’han d’incorporar.

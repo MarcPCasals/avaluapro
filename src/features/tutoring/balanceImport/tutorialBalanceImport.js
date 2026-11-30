@@ -8,8 +8,8 @@ const compactSubjects = {
   cat:'Català', cast:'Castellà', fr:'Francès', ang:'Anglès', mat:'Matemàtiques',
   cfn:'Ciències Físiques i de la Natura', cf:'Ciències Físiques i de la Natura', cn:'Ciències Físiques i de la Natura',
   chs:'Ciències Humanes i Socials', ch:'Ciències Humanes i Socials', cs:'Ciències Humanes i Socials', so:'Ciències Humanes i Socials',
-  tec:'Tecnologia', te:'Tecnologia', evp:'Visual i Plàstica', ev:'Visual i Plàstica', vp:'Visual i Plàstica',
-  mus:'Música', mu:'Música', ef:'Educació Física', pi:'Projecte Integrador', sg:'Situació Global',
+  tec:'Tecnologia', te:'Tecnologia', evp:'Visual i Plàstica', ev:'Visual i Plàstica', vp:'Visual i Plàstica', vip:'Visual i Plàstica',
+  mus:'Música', mu:'Música', em:'Música', ef:'Educació Física', pi:'Projecte Integrador', sg:'Situació Global',
 }
 function compactCompetency(value) {
   const match = normalize(value).replace(/ /g,'').match(/^([a-z]{1,8})c(\d+)$/)
@@ -55,14 +55,15 @@ function getDescriptors(headers, sheetName, subjectOverride, body, alignment) {
   if (compactRowIndex >= 0) {
     const codes = headers[compactRowIndex].map((value,col)=>{const parsed=compactCompetency(value);return parsed?{...parsed,col}:null}).filter(Boolean)
     const totalsColumns = headers.flatMap(row=>row.map((value,col)=>/^totals?(?: de)? ?(bp|be)$/.test(normalize(value))?col:null).filter(col=>col!==null))
-    const totalsStart = totalsColumns.length ? Math.min(...totalsColumns) : Infinity
+    const packed = codes.length>1 && codes.every((code,index)=>code.col===codes[0].col+index)
+    const totalsStart = !packed && totalsColumns.length ? Math.min(...totalsColumns) : Infinity
     const width = Math.max(...headers.map(row=>row.length), ...body.slice(0,100).map(row=>row.length))
-    const labelCols = Array.from({length:width},(_,col)=>col).filter(col=>col>0 && col<totalsStart && body.slice(0,200).some(row=>/^(bp|be)$/.test(normalize(row[col]))))
-    const ambiguous = codes[0]?.col === 0
+    const labelCols = Array.from({length:width},(_,col)=>col).filter(col=>col>0 && col<totalsStart && body.slice(0,200).some(row=>/^(bp|be)$/.test(normalize(row[col])))).slice(0,packed?codes.length:Infinity)
+    const ambiguous = !packed && codes[0]?.col === 0
     const alignmentInfo = { firstCode:codes[0]?.code, blockCode:codes.find(item=>item.col===labelCols[0] || item.col===labelCols[0]+1)?.code }
     if (ambiguous && !alignment) return { columns:[], compact:true, requiresAlignment:true, ...alignmentInfo }
     const columns = labelCols.map((col,index)=>{
-      const code = alignment === 'sequence' ? codes[index] : codes.find(item=>item.col===col || item.col===col+1)
+      const code = packed || alignment === 'sequence' ? codes[index] : codes.find(item=>item.col===col || item.col===col+1)
       return code ? {col:col+1,balanceCol:col,competency:code.competency,subject:code.subject||subjectOverride||'',balance:''} : {col:col+1,balanceCol:col,competency:0,subject:'',balance:''}
     })
     return {columns,compact:true,requiresAlignment:false,ambiguous,...alignmentInfo}

@@ -92,3 +92,17 @@ test('les columnes de totals tampoc s’arrosseguen com a competència en el for
  const result=preview([{sheet:'Català',data:[['Alumne','C1 BE','C1 BP','Totals BP','Totals BE'],[students[0].name,'B','B',123,456]]}])
  assert.deepEqual(result.errors,[]);assert.equal(result.updates.length,1)
 })
+
+test('una llista compacta de codis ocupa una columna per competència i les dades dues, sense tallar pels totals desplaçats',()=>{
+ const result=preview([{sheet:'Hoja2',data:[
+  [],['','Llengües - Català','Llengües - Castellà','Totals per alumne'],
+  ['','CATC1','CATC2','CASTC1','Totals BP','Totals BE'],
+  [students[0].name,'BP','B','BP','A','BP','C','BP','A','A',99],
+  [null,'BE','B','BE','D','BE','C','BE','A','D',99],
+ ]}])
+ assert.deepEqual(result.errors,[]);assert.deepEqual(result.alignmentSheets,[])
+ assert.equal(result.updates.length,3)
+ assert.deepEqual(result.updates.map(row=>row.competencyKey),['Català__c1','Català__c2','Castellà__c1'])
+ assert.equal(result.updates[1].progressGrade,'A')
+ assert.equal(result.updates[2].value,'C')
+})
