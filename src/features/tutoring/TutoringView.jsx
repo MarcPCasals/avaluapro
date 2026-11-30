@@ -1,3 +1,4 @@
+import { SeatingNextNotes } from './SeatingNextNotes'
 import './doipEditor.css'
 import { SemesterReportsWorkspace } from './semesterReports/SemesterReportsWorkspace'
 import { SEATING_SCOPES, getActiveSeatingPlans } from './activeSeatingPlans'
@@ -4743,6 +4744,7 @@ export function TutoringView() {
   const upsertTutorialSociogramLayout = useAvaluaproStore((state) => state.upsertTutorialSociogramLayout)
   const resetTutorialSociogramLayout = useAvaluaproStore((state) => state.resetTutorialSociogramLayout)
   const toggleTutorialStudentRole = useAvaluaproStore((state) => state.toggleTutorialStudentRole)
+  const updateSeatingNextNotes = useAvaluaproStore((state) => state.updateSeatingNextNotes)
   const saveTutorialSeatingPlan = useAvaluaproStore((state) => state.saveTutorialSeatingPlan)
   const updateTutorialSeatingPlan = useAvaluaproStore((state) => state.updateTutorialSeatingPlan)
   const setActiveSeatingSlot = useAvaluaproStore(state => state.setActiveTutorialSeatingPlanSlot)
@@ -11701,6 +11703,12 @@ export function TutoringView() {
                 }
               }} disabled={seatingSaveBusy || (!selectedSeatingPlan && seatingSaveMode === 'new')} type="button">Crear nova versió</button>}
             </div>
+
+            <SeatingNextNotes
+              key={activeClassId}
+              onSave={(text) => updateSeatingNextNotes(activeClassId, text)}
+              value={activeClass?.seatingNextNotes || ''}
+            />
 
             <nav aria-label="Eines de disposició d’aula" className="tutorial-seating-side-toolbar">
               <button

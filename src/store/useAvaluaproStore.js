@@ -5226,6 +5226,19 @@ export const useAvaluaproStore = create((set, get) => ({
     await persistCollections(set, get, ['tutorialStudentRoles'])
   },
 
+  updateSeatingNextNotes: async (classId, text) => {
+    if (!get().classes.some((classItem) => classItem.id === classId)) {
+      throw new Error('No s’ha trobat la classe per desar les notes.')
+    }
+    const seatingNextNotes = String(text || '').trim()
+    setWithEditHistory(set, get, (state) => ({
+      classes: state.classes.map((classItem) =>
+        classItem.id === classId ? { ...classItem, seatingNextNotes } : classItem,
+      ),
+    }))
+    await persistCollections(set, get, ['classes'], { throwOnError: true })
+  },
+
   saveTutorialSeatingPlan: async ({
     classId,
     contentUpdatedAt,
@@ -6496,7 +6509,7 @@ const reversibleActions = [
   'addTutorialRecord', 'updateTutorialRecord', 'deleteTutorialRecord',
   'upsertTutorialRelation', 'importTutorialRelations', 'deleteTutorialRelation',
   'saveTutorialGroupSet', 'updateTutorialGroupMemberRole', 'deleteTutorialGroupSet', 'upsertTutorialSociogramLayout', 'resetTutorialSociogramLayout',
-  'toggleTutorialStudentRole', 'saveTutorialSeatingPlan', 'updateTutorialSeatingPlan', 'deleteTutorialSeatingPlan',
+  'toggleTutorialStudentRole', 'updateSeatingNextNotes', 'saveTutorialSeatingPlan', 'updateTutorialSeatingPlan', 'deleteTutorialSeatingPlan',
   'addCompetency', 'updateCompetency', 'deleteCompetency', 'setUtCompetencyActive', 'setClassTransversalCompetencies',
   'saveEvaluationActions', 'copyEvaluationActions', 'addCriterion', 'updateCriterion', 'deleteCriterion', 'copyCompetenciesToUt', 'applySubjectCfnToUt',
   'updateTaskRecord', 'toggleStudentAbsence', 'updateTaskRecordMeta', 'addBehaviorEvent',

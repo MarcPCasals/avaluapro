@@ -1,3 +1,4 @@
+import { SeatingNextNotes } from '../../src/features/tutoring/SeatingNextNotes.jsx'
 import { EvaluationActionsDemo } from './EvaluationActionsDemo.jsx'
 import { TransversalEvaluationDemo } from './TransversalEvaluationDemo.jsx'
 import { createHalfGroupProposal } from '../../src/features/tutoring/halfGroupProposalUtils.js'
@@ -148,6 +149,7 @@ function AssistanceApp() {
   const [selectedSociometricStudentId, setSelectedSociometricStudentId] = useState('')
   const [selectedSeatingStudentId, setSelectedSeatingStudentId] = useState('')
   const [seatingVariant, setSeatingVariant] = useState(0)
+  const [syntheticSeatingNotes, setSyntheticSeatingNotes] = useState({})
   const [cooperativeVariant, setCooperativeVariant] = useState(0)
   const [selectedCooperativeGroupId, setSelectedCooperativeGroupId] = useState('')
   const [sharingPreview, setSharingPreview] = useState(false)
@@ -814,6 +816,11 @@ function AssistanceApp() {
                 Genera una alternativa fictícia
               </button>
             </header>
+            <SeatingNextNotes
+              key={activeClassId}
+              onSave={async (text) => setSyntheticSeatingNotes((current) => ({ ...current, [activeClassId]: text }))}
+              value={syntheticSeatingNotes[activeClassId] || ''}
+            />
             <SeatingPlanBoard
               columns={5}
               onSelectSeat={(seat) => {
