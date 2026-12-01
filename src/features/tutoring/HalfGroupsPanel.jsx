@@ -1,150 +1,261 @@
-import { halfGroupRoster, openGroupRosterExport } from './groupRosterExport.js'
-import { hasCurrentHalfGroupRoster } from './halfGroupProposalUtils.js'
+import { useId, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { TutoringToolHeader } from './TutoringToolHeader.jsx'
 import { countStudentGenders, studentRelationWarning } from './genderBalanceUtils.js'
-import './HalfGroupsPanel.css'
-import { useState } from 'react'
+import { halfGroupRoster, openGroupRosterExport } from './groupRosterExport.js'
+import { createHalfGroupDraftSession, draftFromHalfGroupRoster } from './halfGroupDraft.js'
+import { hasCurrentHalfGroupRoster } from './halfGroupProposalUtils.js'
 import { analyzeHalfGroups, HALF_GROUP_NAMES, proposeHalfGroups } from './halfGroupUtils.js'
+import './HalfGroupsPanel.css'
 
-export function HalfGroupsPanel({ students, relations, onApply, savedProposals = [], onSave, onDelete, className = '', appliedMessage = 'Mitjos grups aplicats a tota l’aplicació.' }) {
-  const [lockedIds, setLockedIds] = useState(() => students.filter((student) => student.halfGroupLocked).map((student) => student.id))
-  const [draft, setDraft] = useState(null)
-  const [proposalName, setProposalName] = useState('')
-  const [selectedProposalId, setSelectedProposalId] = useState('')
-  const [generated, setGenerated] = useState([])
-  const [status, setStatus] = useState({ busy: false, message: '' })
-  const assignments = draft || Object.fromEntries(students.map((student) => [student.id, student.halfGroup]))
-  const classGenders = countStudentGenders(students)
-  const gendersByGroup = HALF_GROUP_NAMES.map((name) => countStudentGenders(students.filter((student) => assignments[student.id] === name)))
-  const genderImbalance = ['boy', 'girl'].some((gender) => Math.abs(gendersByGroup[0][gender] - gendersByGroup[1][gender]) > 1)
+const proposalReadyMessage = 'Proposta preparada.'
+
+function genderCounts(students) {
+  const { boy, girl, other, unknown } = countStudentGenders(students)
+  return [`${boy} nois`, `${girl} noies`, other && `${other} altra identitat`, unknown && `${unknown} sense informar`].filter(Boolean).join(' · ')
+}
+
+export function HalfGroupsPanel({
+  students, relations, onApply, savedProposals = [], onSave, onDelete,
+  classId, className = '', applyClassName = className, onBack, draftSession, appliedMessage = 'Mitjos grups aplicats a tota l’aplicació.',
+}) {
+  const [localSession] = useState(createHalfGroupDraftSession)
+  const session = draftSession || localSession
+  const readDraft = () => session.read(classId)
+  const { draft, pending, message } = useSyncExternalStore(session.subscribe, readDraft, readDraft)
+  const [panel, setPanel] = useState('')
+  const [selectedStudentId, setSelectedStudentId] = useState('')
+  const detailId = useId()
+  const selectedButton = useRef(null)
+  const panelTrigger = useRef(null)
+  const focusAfterMove = useRef(false)
+  const active = draft || draftFromHalfGroupRoster(students)
+  const { assignments, lockedIds } = active
+  const busy = Boolean(pending)
+  const currentRoster = !draft || hasCurrentHalfGroupRoster(students, assignments)
+  const groups = HALF_GROUP_NAMES.map((name) => students.filter((student) => assignments[student.id] === name))
+  const unassigned = students.filter((student) => !HALF_GROUP_NAMES.includes(assignments[student.id]))
+  const balanced = Math.abs(groups[0].length - groups[1].length) <= 1
+  const canUseProposal = students.length > 1 && currentRoster && !unassigned.length && balanced
   const analysis = analyzeHalfGroups(students, relations, assignments)
-  const sizes = HALF_GROUP_NAMES.map((name) => students.filter((student) => assignments[student.id] === name).length)
-  const complete = sizes[0] + sizes[1] === students.length
-  const balanced = Math.abs(sizes[0] - sizes[1]) <= 1
-  const currentRoster = !draft || hasCurrentHalfGroupRoster(students, draft)
-  function generate() {
-    try {
-      const next = proposeHalfGroups(students, relations, Object.fromEntries(lockedIds.map((id) => [id, assignments[id]])), {
-        excludedProposals: [...generated, ...savedProposals.map((proposal) => proposal.assignments), ...(draft ? [draft] : [])],
-        variant: generated.length,
-      })
-      setDraft(next)
-      setGenerated((current) => [...current, next])
-      setProposalName(`Proposta ${Math.max(savedProposals.length + 1, generated.length + 1)}`)
-      setSelectedProposalId('')
-      setStatus({ busy: false, message: 'Nova proposta preparada. Encara no s’ha aplicat.' })
-    } catch (error) { setStatus({ busy: false, message: error.message }) }
+  const names = new Map(students.map((student) => [student.id, student.name]))
+  const genderTotals = groups.map(countStudentGenders)
+  const genderImbalance = ['boy', 'girl'].some((g) => Math.abs(genderTotals[0][g] - genderTotals[1][g]) > 1)
+  const status = draft ? (draft.savedId ? 'Proposta desada · sense aplicar' : 'Esborrany sense aplicar') : 'Repartiment actual'
+  const selectedGroup = assignments[selectedStudentId]
+  useLayoutEffect(() => {
+    if (focusAfterMove.current) {
+      selectedButton.current?.focus()
+      focusAfterMove.current = false
+    }
+  }, [selectedGroup])
+
+  function togglePanel(next, trigger) {
+    panelTrigger.current = trigger
+    setSelectedStudentId('')
+    setPanel((current) => current === next ? '' : next)
   }
-  async function save() {
-    setStatus({ busy: true, message: '' })
+  function closeDetail() {
+    selectedButton.current?.focus()
+    setSelectedStudentId('')
+  }
+  function closePanel() {
+    panelTrigger.current?.focus()
+    setPanel('')
+  }
+  function handleKeyDown(event) {
+    if (event.key !== 'Escape' || (!panel && !selectedStudentId)) return
+    event.preventDefault()
+    event.stopPropagation()
+    if (panel) closePanel()
+    else closeDetail()
+  }
+  function modify(changes) {
+    session.change(classId, { ...active, ...changes, savedId: '', manualChanges: true })
+  }
+  function move(studentId, group) {
+    focusAfterMove.current = true
+    modify({ assignments: { ...assignments, [studentId]: group } })
+  }
+  function toggleLock(id) {
+    modify({ lockedIds: lockedIds.includes(id) ? lockedIds.filter((lockedId) => lockedId !== id) : [...lockedIds, id] })
+  }
+  function canReplaceDraft() {
+    return !draft?.manualChanges || window.confirm('Vols substituir els ajustos que encara no has desat?')
+  }
+  function generate() {
+    if (!canReplaceDraft()) return
     try {
-      const saved = await onSave({ name: proposalName, assignments, lockedIds })
-      setSelectedProposalId(saved.id)
-      setStatus({ busy: false, message: 'Proposta desada sense aplicar-la. La pots recuperar més endavant.' })
-    } catch (error) { setStatus({ busy: false, message: error.message || 'No s’ha pogut desar la proposta.' }) }
+      const locks = lockedIds.filter((id) => names.has(id) && HALF_GROUP_NAMES.includes(assignments[id]))
+      const options = {
+        excludedProposals: [...active.alternatives, ...savedProposals.map((p) => p.assignments)],
+        variant: active.alternatives.length,
+      }
+      if (draft) options.excludedProposals.push(assignments)
+      const next = proposeHalfGroups(students, relations, Object.fromEntries(locks.map((id) => [id, assignments[id]])), options)
+      session.change(classId, {
+        assignments: next, lockedIds: locks, savedId: '', manualChanges: false,
+        name: `Proposta ${Math.max(savedProposals.length, active.alternatives.length) + 1}`,
+        alternatives: [...active.alternatives, next],
+      }, proposalReadyMessage)
+      setSelectedStudentId('')
+      setPanel('')
+    } catch (error) { session.change(classId, draft, error.message) }
   }
   function load(proposal) {
-    setDraft({ ...proposal.assignments })
-    setLockedIds((proposal.lockedIds || []).filter((id) => students.some((student) => student.id === id)))
-    setProposalName(proposal.name)
-    setSelectedProposalId(proposal.id)
-    setStatus({ busy: false, message: 'Proposta recuperada per revisar-la. Encara no s’ha aplicat.' })
+    if (!canReplaceDraft()) return
+    session.change(classId, {
+      ...active, assignments: { ...proposal.assignments }, name: proposal.name, savedId: proposal.id,
+      lockedIds: (proposal.lockedIds || []).filter((id) => names.has(id)), manualChanges: false,
+    }, 'Proposta oberta per revisar-la.')
+    setPanel('')
   }
-  async function remove(id) {
-    setStatus({ busy: true, message: '' })
+  function save() {
+    if (!canUseProposal || !draft?.name.trim() || !onSave) return
+    session.run(classId, 'save', () => onSave({ name: draft.name, assignments, lockedIds }), (saved) => ({
+      draft: { ...draft, savedId: saved.id, manualChanges: false }, message: 'Proposta desada sense aplicar.',
+    }))
+    setPanel('')
+  }
+  function apply() {
+    if (!draft || !canUseProposal) return
+    session.run(classId, 'apply', () => onApply(assignments, lockedIds), () => ({ draft: null, message: appliedMessage }))
+    setPanel('')
+  }
+  function remove(proposal) {
+    if (!window.confirm(`Vols eliminar la proposta desada «${proposal.name}»?`)) return
+    session.run(classId, 'delete', () => onDelete(proposal.id), () => ({
+      draft: draft?.savedId === proposal.id ? { ...draft, savedId: '' } : draft,
+      message: 'Proposta eliminada.',
+    }))
+  }
+  function exportRoster() {
     try {
-      await onDelete(id)
-      if (selectedProposalId === id) setSelectedProposalId('')
-      setStatus({ busy: false, message: 'Proposta eliminada. Els mitjos grups aplicats no han canviat.' })
-    } catch { setStatus({ busy: false, message: 'No s’ha pogut eliminar la proposta.' }) }
+      openGroupRosterExport(halfGroupRoster(students, assignments), {
+        title: draft ? `Mitjos grups · ${draft.name.trim() || 'Proposta'}` : 'Mitjos grups', className,
+      })
+    } catch (error) { session.change(classId, draft, error.message) }
   }
-  async function apply() {
-    setStatus({ busy: true, message: '' })
-    try {
-      await onApply(assignments, lockedIds)
-      setDraft(null)
-      setSelectedProposalId('')
-      setProposalName('')
-      setStatus({ busy: false, message: appliedMessage })
-    } catch {
-      setStatus({ busy: false, message: 'No s’ha pogut completar el desament. Revisa els grups i torna-ho a provar.' })
-    }
+  function renderStudentRow(student) {
+    const group = assignments[student.id]
+    const assigned = HALF_GROUP_NAMES.includes(group)
+    const isLocked = assigned && lockedIds.includes(student.id)
+    const name = <span className="half-group-member-name">{student.name}{isLocked && <> <small>Fixat</small></>}</span>
+    if (!draft || !currentRoster) return <li key={student.id}>{name}</li>
+
+    const isSelected = selectedStudentId === student.id
+    return <li key={student.id} className="half-group-edit-row">
+      <button type="button" className="half-group-row-select" aria-expanded={isSelected}
+        aria-controls={isSelected ? detailId : undefined} ref={isSelected ? selectedButton : undefined}
+        onClick={() => {
+          setPanel('')
+          setSelectedStudentId(isSelected ? '' : student.id)
+        }}>
+        {name}
+      </button>
+      {isSelected && <div className="half-group-member-actions" id={detailId} role="group" aria-label={`Accions de ${student.name}`}>
+        {assigned && <button type="button" disabled={busy} aria-pressed={isLocked}
+          aria-label={`${isLocked ? 'Desbloquejar' : 'Bloquejar'} ${student.name} al ${group}`}
+          onClick={() => toggleLock(student.id)}>{isLocked ? 'Desbloquejar' : 'Fixar'}</button>}
+        {HALF_GROUP_NAMES.filter((target) => target !== group).map((target) =>
+          <button type="button" key={target} disabled={busy || isLocked}
+            aria-label={`${assigned ? 'Moure' : 'Assignar'} ${student.name} al ${target}`}
+            onClick={() => move(student.id, target)}>{assigned ? 'Moure a ' : 'Assignar a '}{target === 'Grup A' ? 'A' : 'B'}</button>)}
+        <button type="button" onClick={closeDetail} aria-label={`Tancar el detall de ${student.name}`}>Tancar</button>
+      </div>}
+    </li>
   }
-  return <div className="half-groups-workspace">
-    <h3>Mitjos grups A/B</h3>
-    <p>Equilibrem el nombre d’alumnes i el repartiment de nois i noies, respectant els bloquejos. Després, prioritat: relacions de treball → evitar relacions negatives → relacions positives d’afinitat. Dos mitjos grups amb una diferència màxima d’un alumne.</p>
-    <p>En aplicar-los, s’actualitza el mig grup de cada alumne per passar llista, la disposició d’aula i les propostes cooperatives.</p>
-    <p>Bloqueja un alumne a A o B per mantenir-lo en les noves propostes. Els bloquejos es desen en aplicar els mitjos grups.</p>
-    <p className="half-group-legend"><span className="relation-warning">Groc: vincles negatius amb l’altre mig grup.</span> <span className="relation-danger">Vermell: vincles negatius dins del mig grup.</span> Són avisos sobre les relacions registrades, no etiquetes personals.</p>
-    {classGenders.unknown > 0 && <p>{classGenders.unknown} alumne{classGenders.unknown === 1 ? '' : 's'} sense dada de noi/noia. Completa-la al perfil de l’alumne per millorar l’equilibri.</p>}
-    <div className="half-groups-actions">
-      <button className="secondary-action" disabled={!students.length || !complete || !currentRoster || status.busy} onClick={() => {
-        try {
-          openGroupRosterExport(halfGroupRoster(students, assignments), { title: draft ? `Mitjos grups · ${proposalName.trim() || 'Proposta'}` : 'Mitjos grups', className })
-        } catch (error) { setStatus({ busy: false, message: error.message }) }
-      }} type="button">Exportar llista amb fotos</button>
-      <button className="primary-action" disabled={students.length < 2 || status.busy} onClick={generate} type="button">{generated.length || draft ? 'Generar una altra proposta' : 'Generar proposta A/B'}</button>
-      <button className="secondary-action" disabled={!draft || !complete || !balanced || !currentRoster || status.busy} onClick={apply} type="button">{status.busy ? 'Aplicant…' : 'Aplicar mitjos grups'}</button>
-      {draft && <button className="secondary-action" disabled={status.busy} onClick={() => { setDraft(null); setSelectedProposalId(''); setProposalName(''); setLockedIds(students.filter((student) => student.halfGroupLocked).map((student) => student.id)) }} type="button">Descartar proposta</button>}
-    </div>
-    {draft && <div className="half-group-save-row"><label>Nom de la proposta<input maxLength={100} value={proposalName} onChange={(event) => setProposalName(event.target.value)} placeholder="Posa un nom a aquesta proposta" /></label>
-      <button type="button" disabled={!onSave || !complete || !balanced || !currentRoster || !proposalName.trim() || status.busy} onClick={save}>Desar sense aplicar</button>
-      <span>Desa les propostes que vulguis conservar abans de generar-ne una altra. Els grups aplicats continuen igual fins que premis «Aplicar mitjos grups».</span>
-    </div>}
-    {!currentRoster && <p role="alert">L’alumnat ha canviat des que es va preparar aquesta proposta. Genera una nova proposta abans de desar-la o aplicar-la.</p>}
-    <details className="half-group-saved-proposals" open={savedProposals.length > 0}>
-      <summary>Propostes desades · {savedProposals.length}</summary>
-      <p>Obre-les per comparar les llistes i els avisos. Les relacions i el gènere es revisen amb les dades actuals.</p>
-      {!savedProposals.length && <p>Encara no has desat cap proposta.</p>}
-      <div className="half-group-proposal-cards">{savedProposals.map((proposal) => {
-        const score = analyzeHalfGroups(students, relations, proposal.assignments)
-        const rosterMatches = hasCurrentHalfGroupRoster(students, proposal.assignments)
-        return <article key={proposal.id}>
-          <button type="button" aria-pressed={selectedProposalId === proposal.id} disabled={status.busy} onClick={() => load(proposal)}>{proposal.name}</button>
-          <small>{new Date(proposal.createdAt).toLocaleString('ca', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}</small>
-          <span>Punts de treball: {score.work} · Relacions negatives: {score.conflicts.length} · Punts d’afinitat: {score.positive}</span>
-          <small>A/B: {HALF_GROUP_NAMES.map((name) => students.filter((student) => proposal.assignments[student.id] === name).length).join(' / ')} · {(proposal.lockedIds || []).length} bloquejos</small>
-          {!rosterMatches && <small>Alumnat modificat: cal regenerar-la.</small>}
-          {onDelete && <button type="button" disabled={status.busy} onClick={() => remove(proposal.id)} aria-label={`Eliminar ${proposal.name}`}>Eliminar</button>}
-        </article>
-      })}</div>
-    </details>
-    {!relations.length && <p>No hi ha relacions registrades: la proposta equilibra el nombre d’alumnes i les dades de noi/noia disponibles.</p>}
-    {analysis.conflicts.length > 0 && <div role="alert"><strong>Hi ha {analysis.conflicts.length} relacions negatives dins dels mitjos grups.</strong><p>Revisa la proposta abans d’aplicar-la. Les prioritats i l’equilibri poden entrar en conflicte.</p><ul>{analysis.conflicts.map((relation, index) => <li key={index}>{students.find((student) => student.id === relation.sourceStudentId)?.name} → {students.find((student) => student.id === relation.targetStudentId)?.name}</li>)}</ul></div>}
-    {genderImbalance && <p role="alert">El repartiment de nois i noies encara és desigual. Genera una proposta o revisa els bloquejos i els canvis manuals.</p>}
-    {draft && !balanced && <p role="alert">Equilibra els dos mitjos grups abans d’aplicar-los.</p>}
-    <div className="half-groups-columns">{HALF_GROUP_NAMES.map((name, index) => {
-      const members = students.filter((student) => assignments[student.id] === name)
-      const genders = gendersByGroup[index]
-      const groupRelations = analysis.internalRelations.filter((relation) => assignments[relation.sourceStudentId] === name)
-      return <section key={name}><h3>{name} · {sizes[index]} alumnes</h3>
-        <p className="half-group-gender-counts">{genders.boy} nois · {genders.girl} noies{genders.other > 0 && ` · ${genders.other} altra identitat`}{genders.unknown > 0 && ` · ${genders.unknown} sense informar`}</p>
-        <ul>{members.map((student) => {
-          const warning = studentRelationWarning(student.id, students, relations, assignments)
-          const partners = [...new Set((warning.internal.length ? warning.internal : warning.negative).map((relation) => relation.sourceStudentId === student.id ? relation.targetStudentId : relation.sourceStudentId))]
-          return <li key={student.id} className={warning.tone ? `half-group-member relation-${warning.tone}` : 'half-group-member'}>
-          <span className="half-group-member-info"><strong>{student.name}</strong><small>{student.gender === 'boy' ? 'Noi' : student.gender === 'girl' ? 'Noia' : student.gender === 'other' ? 'Altra identitat' : 'Sense informar'}</small>
-          {warning.tone && <small>{warning.internal.length ? 'Vincle negatiu dins del mig grup' : 'Vincle negatiu amb l’altre mig grup'}: {partners.map((id) => students.find((member) => member.id === id)?.name).join(', ')}.</small>}</span><div className="half-group-member-actions">
-            <button disabled={status.busy} aria-pressed={lockedIds.includes(student.id)} onClick={() => {
-              setDraft({ ...assignments })
-              setLockedIds((current) => current.includes(student.id) ? current.filter((id) => id !== student.id) : [...current, student.id])
-            }} type="button" aria-label={`${lockedIds.includes(student.id) ? 'Desbloquejar' : 'Bloquejar'} ${student.name} al ${name}`}>{lockedIds.includes(student.id) ? '🔒 Fixat' : 'Bloquejar'}</button>
-            <button disabled={status.busy || lockedIds.includes(student.id)} onClick={() => setDraft({ ...assignments, [student.id]: HALF_GROUP_NAMES[index === 0 ? 1 : 0] })} type="button" aria-label={`Moure ${student.name} al ${HALF_GROUP_NAMES[index === 0 ? 1 : 0]}`}>→ {index === 0 ? 'B' : 'A'}</button>
+  const firstProposal = students.length >= 2 && unassigned.length === students.length
+  return <div className="half-groups-workspace" onKeyDown={handleKeyDown}>
+    <TutoringToolHeader title="Mitjos grups" classLabel={className} status={status} onBack={onBack}>
+      {draft ? <>
+        <button type="button" className="tutoring-tool-primary" disabled={!canUseProposal || busy} onClick={(event) => togglePanel('apply', event.currentTarget)} aria-expanded={panel === 'apply'}>Aplicar a la classe</button>
+        <button type="button" disabled={!canUseProposal || busy || !onSave || Boolean(draft.savedId)} onClick={(event) => togglePanel('save', event.currentTarget)} aria-expanded={panel === 'save'}>Desar sense aplicar</button>
+      </> : <>
+        <button type="button" className="tutoring-tool-primary" disabled={students.length < 2 || busy}
+          onClick={firstProposal ? generate : () => session.change(classId, active)}>
+          {firstProposal ? 'Generar proposta A/B' : 'Modificar'}
+        </button>
+      </>}
+      <button type="button" onClick={(event) => togglePanel('versions', event.currentTarget)} aria-expanded={panel === 'versions'}>Versions{savedProposals.length > 0 && ` (${savedProposals.length})`}</button>
+      <button type="button" disabled={!students.length || Boolean(unassigned.length) || !currentRoster || busy} onClick={exportRoster}>Exportar</button>
+    </TutoringToolHeader>
+    <div className="half-groups-body">
+      {message && <p className={message === proposalReadyMessage ? 'sr-only' : 'half-groups-message'} role="status">{message}</p>}
+      {draft && !currentRoster && <p className="half-groups-warning" role="alert">Ha canviat la llista d’alumnes. Genera una proposta amb la llista actual abans de desar-la o aplicar-la.</p>}
+      {draft && currentRoster && !unassigned.length && !balanced && <p className="half-groups-warning" role="alert">A i B poden diferir, com a màxim, en un alumne. Mou un alumne per equilibrar els dos grups.</p>}
+      <div className="half-groups-secondary">
+        {students.length >= 2 && <>
+          {(!firstProposal || draft) && <button type="button" disabled={busy} onClick={generate}>{draft ? 'Generar una altra proposta' : 'Generar proposta A/B'}</button>}
+          {firstProposal && !draft && <button type="button" disabled={busy} onClick={() => session.change(classId, active)}>Assignar manualment</button>}
+        </>}
+        <button type="button" aria-expanded={panel === 'review'} onClick={(event) => togglePanel('review', event.currentTarget)}>{analysis.conflicts.length ? `Revisar vincles (${analysis.conflicts.length})` : 'Criteris i relacions'}</button>
+        {draft && <button type="button" disabled={busy} onClick={() => {
+          if (draft.manualChanges && !window.confirm('Vols descartar els ajustos d’aquest esborrany?')) return
+          session.change(classId, null, 'Has tornat al repartiment actual.')
+          setSelectedStudentId('')
+          setPanel('')
+        }}>{draft.savedId ? 'Tancar proposta' : 'Descartar esborrany'}</button>}
+      </div>
+      {panel === 'apply' && draft && <section className="half-group-inspector">
+        <h3>{applyClassName ? `Aplicar aquest repartiment a ${applyClassName}?` : 'Aplicar aquest repartiment a la classe?'}</h3>
+        <p>Passar llista, la disposició d’aula i les propostes cooperatives faran servir aquests mitjos grups. També es desaran els bloquejos.</p>
+        <div className="half-groups-secondary"><button type="button" className="tutoring-tool-primary" disabled={busy || !canUseProposal} onClick={apply}>Confirmar aplicació</button>
+          <button type="button" onClick={closePanel}>Cancel·lar</button></div>
+      </section>}
+      {panel === 'save' && draft && <form className="half-group-inspector" onSubmit={(event) => { event.preventDefault(); save() }}>
+        <label>Nom de la proposta<input autoFocus maxLength={100} disabled={busy} value={draft.name} onChange={(event) => modify({ name: event.target.value })} /></label>
+        <button type="submit" className="tutoring-tool-primary" disabled={busy || !canUseProposal || !draft.name.trim()}>Desar</button>
+        <button type="button" onClick={closePanel}>Cancel·lar</button>
+      </form>}
+      {panel === 'versions' && <section className="half-group-inspector">
+        <h3>Propostes desades</h3>
+        {!savedProposals.length && <p>Encara no hi ha propostes desades.</p>}
+        {savedProposals.map((proposal) => {
+          const score = analyzeHalfGroups(students, relations, proposal.assignments)
+          return <div key={proposal.id} className="half-group-version">
+            <div><strong>{proposal.name}</strong><small>{new Date(proposal.createdAt).toLocaleDateString('ca')} · {HALF_GROUP_NAMES.map((name) => students.filter((student) => proposal.assignments[student.id] === name).length).join(' / ')} alumnes · {(proposal.lockedIds || []).length} bloquejos</small>
+              <small>Treball {score.work} · Vincles negatius {score.conflicts.length} · Afinitat {score.positive}</small>
+              {!hasCurrentHalfGroupRoster(students, proposal.assignments) && <small>L’alumnat ha canviat.</small>}
+            </div>
+            <button type="button" disabled={busy} aria-label={`Obrir ${proposal.name}`} onClick={() => load(proposal)}>Obrir</button>
+            {onDelete && <button type="button" disabled={busy} aria-label={`Eliminar ${proposal.name}`} onClick={() => remove(proposal)}>Eliminar</button>}
           </div>
-        </li>
-        })}</ul>
-        <details className="half-group-relations"><summary>Relacions internes · {groupRelations.length}</summary>
-          <p>Cada fletxa indica el sentit de la relació registrada.</p>
-          {[[ 'positive', 'Relacions de treball' ], [ 'avoid', 'Relacions negatives' ], [ 'friendship', 'Afinitats positives' ]].map(([type, label]) => {
-            const rows = groupRelations.filter((relation) => relation.type === type)
-            return <div key={type}><h4>{label} · {rows.length}</h4>{rows.length ? <ul>{rows.map((relation, relationIndex) => <li key={relation.id || relationIndex}>
-              {students.find((student) => student.id === relation.sourceStudentId)?.name} → {students.find((student) => student.id === relation.targetStudentId)?.name}
-              {relation.strength && <small>Intensitat: {relation.strength}/5</small>}
-            </li>)}</ul> : <p>Cap relació registrada d’aquest tipus dins del mig grup.</p>}</div>
-          })}
-        </details>
-      </section>
-    })}</div>
-    {!complete && <p>{students.length - sizes[0] - sizes[1]} alumnes sense assignació A/B. Genera una proposta per incloure tot el grup.</p>}
-    <p role="status">{status.message}</p>
+        })}
+      </section>}
+      {panel === 'review' && <section className="half-group-inspector">
+        <h3>Criteris i relacions</h3>
+        <p>La proposta equilibra la mida dels grups i el repartiment de nois i noies, i respecta els bloquejos. Prioritza els vincles de treball, evita vincles negatius i després té en compte les afinitats.</p>
+        {analysis.conflicts.length > 0 && <p>Els avisos descriuen vincles registrats entre alumnes. Obre cada grup per veure’n el detall.</p>}
+        {!relations.length && <p>Encara no hi ha relacions registrades.</p>}
+        {groups.map((members, index) => {
+          const name = HALF_GROUP_NAMES[index]
+          const internal = analysis.internalRelations.filter((r) => assignments[r.sourceStudentId] === name)
+          return <details key={name}><summary>{name} · {genderCounts(members)} · {internal.length} relacions internes</summary>
+            {members.length > 0 && <ul className="half-group-review-members">{members.map((student) =>
+              <li key={student.id}>{student.name} · {({ boy: 'Noi', girl: 'Noia', other: 'Altra identitat' })[student.gender] || 'Sense informar'}</li>)}</ul>}
+            {internal.map((r, i) => <p key={r.id || i}>{({ positive: 'Treball', avoid: 'Vincle negatiu', friendship: 'Afinitat' })[r.type]} · {names.get(r.sourceStudentId)} → {names.get(r.targetStudentId)}{r.strength && ` · ${r.strength}/5`}</p>)}
+            {members.map((student) => {
+              const crossGroup = studentRelationWarning(student.id, students, relations, assignments).negative.filter((r) => r.sourceStudentId === student.id && assignments[r.targetStudentId] && assignments[r.targetStudentId] !== name)
+              return crossGroup.map((r, i) => <p key={r.id || `${student.id}-${i}`}>Vincle negatiu amb l’altre mig grup · {student.name} → {names.get(r.targetStudentId)}</p>)
+            })}
+          </details>
+        })}
+        {countStudentGenders(students).unknown > 0 && <p>Falten dades de gènere. Pots completar-les al perfil de l’alumne.</p>}
+        {genderImbalance && <p>El repartiment de nois i noies és desigual. Revisa els bloquejos i els ajustos manuals.</p>}
+      </section>}
+      {draft && currentRoster && <p className="half-group-select-hint">Selecciona el nom d’un alumne per ajustar-ne l’assignació.</p>}
+      <div className="half-groups-columns">{groups.map((members, index) => {
+        const group = HALF_GROUP_NAMES[index]
+        return <section key={group} className="half-group-roster">
+          <h3>{group}<span>{members.length} {members.length === 1 ? 'alumne' : 'alumnes'}</span></h3>
+          {members.length === 0 && <p>Cap alumne assignat.</p>}
+          <ul>{members.map(renderStudentRow)}</ul>
+        </section>
+      })}</div>
+      {unassigned.length > 0 && <section className="half-group-unassigned"><h3>Sense assignar · {unassigned.length}</h3>
+        <ul>{unassigned.map(renderStudentRow)}</ul>
+      </section>}
+      {students.length < 2 && <p>Calen almenys dos alumnes per preparar mitjos grups.</p>}
+    </div>
   </div>
 }

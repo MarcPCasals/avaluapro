@@ -132,6 +132,7 @@ export function MainNavigation({ optionalModulesEnabled = true }) {
   const modes = optionalModulesEnabled ? [...optionalModes, ...coreModes] : coreModes
   const hasOptionalModules = optionalModulesEnabled
   const handleOpenTutoring = () => {
+    useAvaluaproStore.getState().setActiveTutoringPanel('home')
     setActiveMode('tutoring')
     if (!onboarding.tutoringGuideSeen) {
       useAvaluaproStore.getState().openGuide('tutoring')

@@ -19,6 +19,7 @@ import {
   CROSS_DEVICE_REFRESH_EVENT,
   shouldRefreshCrossDevice,
 } from './lib/crossDeviceRefresh'
+import { createHalfGroupDraftSession } from './features/tutoring/halfGroupDraft.js'
 import './App.css'
 
 const AgendaModule = lazy(() => import('./features/agenda/AgendaModule'))
@@ -46,6 +47,12 @@ const TutoringView = lazy(() =>
 )
 
 const TIMELINE_MODES = new Set(['evaluation', 'tracking', 'analytics', 'tutoring'])
+
+function TutoringWorkspace({ active }) {
+  const [draftSession] = useState(createHalfGroupDraftSession)
+  const classId = useAvaluaproStore(state => state.ui.activeClassId)
+  return active ? <TutoringView key={classId} halfGroupDraftSession={draftSession} /> : null
+}
 
 function ReleaseProtectionBanner({ error = '', onRetry, state }) {
   if (state === 'ready' || state === 'demo') return null
@@ -444,7 +451,10 @@ function App() {
           {effectiveActiveMode === 'tracking' && <TrackingView />}
           {effectiveActiveMode === 'students' && <StudentOverviewView />}
           {effectiveActiveMode === 'analytics' && <AnalyticsView />}
-          {effectiveActiveMode === 'tutoring' && <TutoringView />}
+          <TutoringWorkspace
+            active={effectiveActiveMode === 'tutoring'}
+            key={JSON.stringify([cloud.user?.uid || null, onboarding.demoMode])}
+          />
           {effectiveActiveMode === 'planning' && <PlanningModule />}
           {effectiveActiveMode === 'agenda' && <AgendaModule />}
         </Suspense>

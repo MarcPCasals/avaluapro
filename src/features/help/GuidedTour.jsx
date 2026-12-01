@@ -449,8 +449,10 @@ const tutoringTourSteps = [
   },
   {
     target: 'tutoring-panel-tabs',
-    title: '3. Quatre mirades de tutor',
-    text: 'Avaluació tutorial mira competències de totes les matèries; Seguiment tutorial recull agenda i incidències; Relacions prepara sociograma, grups i aula; Informes tutorials genera resums individuals.',
+    title: '3. Apartats de Tutoria',
+    text: 'Des de la portada pots obrir Mitjos grups, Grups cooperatius o Disposició d’aula. Les pestanyes donen accés als altres apartats de la tutoria.',
+    action: 'Obre «Avaluació tutorial» per continuar la guia.',
+    completeWhen: 'tutoring-evaluation-open',
     mode: 'tutoring',
   },
   {
@@ -507,8 +509,8 @@ const tutoringTourSteps = [
   },
   {
     target: 'tutoring-relationship-tools',
-    title: '12. Tres eines socials',
-    text: 'Les targetes obren el sociograma, els grups cooperatius i la disposició d’aula en gran. Així la pestanya queda neta i cada eina té espai per treballar.',
+    title: '12. Eines de relacions',
+    text: 'Aquí pots consultar el sociograma, recollir respostes o preparar informes de relacions. També tens accés directe a les tres eines d’organització de la classe.',
     mode: 'tutoring',
   },
   {
@@ -520,13 +522,13 @@ const tutoringTourSteps = [
   {
     target: 'tutoring-tool-groups',
     title: '14. Grups cooperatius',
-    text: 'Per moure un alumne, toca el seu nom, tria “Posar aquí” en un altre grup i confirma el canvi. Entra a “Detall i modificació” per consultar els motius, intercanviar alumnes o bloquejar elements.',
+    text: 'En entrar veuràs els equips i els rols assignats. Per moure un alumne, obre «Modificar grups», toca el seu nom i tria «Posar aquí» al grup de destinació.',
     mode: 'tutoring',
   },
   {
     target: 'tutoring-tool-seating',
     title: '15. Disposició d’aula',
-    text: 'La matriu de l’aula permet marcar taules, buits, alumnes bloquejats i alumnes a revisar. Quan generes proposta, intenta moure el mínim possible.',
+    text: 'En entrar veuràs el plànol. A «Configurar» pots canviar la forma de l’aula i a «Versions» pots recuperar una disposició desada. Per donar lloc a un alumne sense seient, toca el seu nom i després una taula.',
     mode: 'tutoring',
   },
   {
@@ -802,6 +804,10 @@ function getCompletionState(step, baseline, current) {
 
   if (step.completeWhen === 'tutoring-mode-open') {
     return Boolean(document.querySelector('.tutoring-view'))
+  }
+
+  if (step.completeWhen === 'tutoring-evaluation-open') {
+    return Boolean(document.querySelector('[data-tour="tutoring-evaluation-panel"]'))
   }
 
   if (step.completeWhen === 'tutoring-tracking-open') {

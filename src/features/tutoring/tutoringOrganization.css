@@ -1,0 +1,98 @@
+.tutoring-organize {
+  padding: 16px;
+  border: 1px solid #d9e2e5;
+  border-radius: 12px;
+  background: white;
+  color: #172e35;
+}
+.tutoring-organize h2 {
+  margin: 0 0 12px;
+  color: inherit;
+  font-size: 1.1rem;
+}
+.tutoring-organize-links {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+.tutoring-organize-links button,
+.tutoring-tool-header .tutoring-tool-back,
+.tutoring-tool-actions button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: 42px;
+  border: 1px solid #c6d4d8;
+  border-radius: 8px;
+  padding: 7px 12px;
+  background: #fff;
+  color: #233d44;
+  font: inherit;
+  font-size: .87rem;
+  font-weight: 650;
+  cursor: pointer;
+}
+.tutoring-organize-links button {
+  justify-content: flex-start;
+  min-height: 51px;
+  padding-inline: 15px;
+}
+.tutoring-organize-links svg { color: #216a64; flex-shrink: 0; }
+.tutoring-organize-links button:hover,
+.tutoring-tool-actions button:not(:disabled):hover,
+.tutoring-tool-header .tutoring-tool-back:hover { background: #edf5f4; }
+.tutoring-tool-header,
+.tutoring-view.organizing-class .tutoring-tool-header {
+  display: flex;
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  box-sizing: border-box;
+  grid-column: 1 / -1;
+  margin: 0;
+  padding: 12px 16px;
+  background: #fff;
+  border-bottom: 1px solid #dae3e6;
+  color: #182d33;
+}
+.tutoring-tool-title { flex: 1 1 180px; min-width: 0; }
+.tutoring-tool-header .tutoring-tool-title h2 {
+  color: inherit;
+  font-size: clamp(1.1rem, 2vw, 1.42rem);
+  line-height: 1.2;
+  margin: 0;
+}
+.tutoring-tool-context { display: flex; flex-wrap: wrap; gap: 0 8px; color: #4b6066; font-size: .82rem; }
+.tutoring-tool-context span + span::before { content: '·'; margin-inline-end: 8px; }
+.tutoring-tool-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
+.tutoring-tool-actions button:disabled { opacity: .55; cursor: default; }
+.tutoring-tool-actions .tutoring-tool-primary,
+.tutoring-tool-actions .tutoring-tool-primary:not(:disabled):hover { background: #17645d; color: #fff; border-color: #17645d; }
+.tutoring-organize button:focus-visible,
+.tutoring-tool-header button:focus-visible { outline: 3px solid #17645d; outline-offset: 2px; }
+.tutoring-view.organizing-class > .tutoring-hero,
+.tutoring-view.organizing-class > .tutoring-panel-tabs,
+.tutoring-view.organizing-class .tutorial-relationships-panel > :not(.relationship-tool-panel.active) { display: none; }
+.tutoring-view.organizing-class .relationship-tool-panel.active {
+  position: relative;
+  inset: auto;
+  z-index: auto;
+  margin: 0;
+  width: 100%;
+  max-width: none;
+  min-height: 0;
+  box-shadow: none;
+}
+.tutoring-view.organizing-class .tutorial-relationships-panel > .half-group-tool {
+  display: block !important;
+  padding: 0;
+}
+.tutoring-view.organizing-class .tutorial-relationships-panel > .half-group-tool:not(.active) { display: none !important; }
+@media (max-width: 650px) {
+  .tutoring-organize-links { grid-template-columns: 1fr; }
+  .tutoring-tool-header,
+  .tutoring-view.organizing-class .tutoring-tool-header { gap: 8px; padding: 10px; }
+  .tutoring-tool-actions { width: 100%; }
+}

@@ -1,13 +1,16 @@
 import { SeatingNextNotes } from './SeatingNextNotes'
+import './CooperativeWorkspace.css'
 import { TutorialBalanceImportPanel } from './balanceImport/TutorialBalanceImportPanel.jsx'
 import { getTutorialBalanceGrades, formatTutorialReportGrade } from '../../lib/tutorialBalanceGrades.js'
 import './doipEditor.css'
 import { SemesterReportsWorkspace } from './semesterReports/SemesterReportsWorkspace'
 import { SEATING_SCOPES, getActiveSeatingPlans } from './activeSeatingPlans'
+import './SeatingWorkspace.css'
 import { useSearchNavigation } from '../search/useSearchNavigation'
 import { openGroupRosterExport } from './groupRosterExport.js'
 import { SociogramInsights } from './SociogramInsights'
 import { buildSocialSubgroups, getPositiveComponentMap } from './sociometricSubgroupUtils.js'
+import { TutoringToolHeader } from './TutoringToolHeader'
 import { GroupToolsMenu } from './GroupToolsMenu'
 import { HalfGroupsPanel } from './HalfGroupsPanel'
 import { useEffect, useMemo, useRef, useState } from 'react'
@@ -34,7 +37,6 @@ import {
   History,
   Image,
   Layers3,
-  LayoutGrid,
   Loader2,
   Lock,
   MapPin,
@@ -4542,10 +4544,10 @@ function DoipRecordEntry({ record, onAddComment, onDelete }) {
   )
 }
 
-export function TutoringView() {
+export function TutoringView({ halfGroupDraftSession }) {
   const sociogramCanvasRef = useRef(null)
   const sociogramDragRef = useRef(null)
-  const activePanel = useAvaluaproStore((state) => state.ui.activeTutoringPanel || 'evaluation')
+  const activePanel = useAvaluaproStore((state) => state.ui.activeTutoringPanel || 'home')
   const setActivePanel = useAvaluaproStore((state) => state.setActiveTutoringPanel)
   const [areaFilter, setAreaFilter] = useState('all')
   const [diagnosisAreaFilter, setDiagnosisAreaFilter] = useState('all')
@@ -4601,6 +4603,20 @@ export function TutoringView() {
   const [selectedRelationStudentId, setSelectedRelationStudentId] = useState('')
   const [quickRelationDetail, setQuickRelationDetail] = useState(null)
   const [activeRelationshipTool, setActiveRelationshipTool] = useState('')
+  const organizationTool = activePanel === 'relationships' && ['half-groups', 'cooperative', 'seating'].includes(activeRelationshipTool)
+  const tutorialRootRef = useRef(null)
+  const homeFocusToolRef = useRef('')
+  useEffect(() => {
+    if (organizationTool) {
+      const title = tutorialRootRef.current?.querySelector('.relationship-tool-panel.active .tutoring-tool-title h2')
+      title?.focus({ preventScroll: true })
+      title?.closest('.relationship-tool-panel')?.scrollIntoView({ block: 'start' })
+    } else if (activePanel === 'home' && homeFocusToolRef.current) {
+      const launcher = tutorialRootRef.current?.querySelector(`[data-organize-tool="${homeFocusToolRef.current}"]`)
+      homeFocusToolRef.current = ''
+      launcher?.focus()
+    }
+  }, [activePanel, activeRelationshipTool, organizationTool])
   const [selectedSociometricStatKey, setSelectedSociometricStatKey] = useState('')
   const [sociometricSurveyMessage, setSociometricSurveyMessage] = useState('')
   const [sociometricSurveyBusy, setSociometricSurveyBusy] = useState('')
@@ -4634,8 +4650,11 @@ export function TutoringView() {
   const [cooperativeLockedStudentIds, setCooperativeLockedStudentIds] = useState([])
   const [cooperativeRenameDraft, setCooperativeRenameDraft] = useState('')
   const [cooperativeCopyMessage, setCooperativeCopyMessage] = useState('')
+  const [cooperativeSaveBusy, setCooperativeSaveBusy] = useState(false)
+  const [cooperativeSaveError, setCooperativeSaveError] = useState('')
   const [showCooperativeProjection, setShowCooperativeProjection] = useState(false)
   const [cooperativeWorkspacePanel, setCooperativeWorkspacePanel] = useState('')
+  const resumeCooperativeClassRef = useRef('')
   const [seatingLayout, setSeatingLayout] = useState(() =>
     normalizeSeatingLayout({ blocks: DEFAULT_SEATING_BLOCKS, rows: SEATING_GRID_ROWS }),
   )
@@ -4644,7 +4663,11 @@ export function TutoringView() {
     rows: SEATING_GRID_ROWS,
     teacherDeskSide: 'left',
   })
-  const [seatingWorkspacePanel, setSeatingWorkspacePanel] = useState('structure')
+  const [seatingWorkspacePanel, setSeatingWorkspacePanel] = useState('')
+  const resumeSeatingDraftRef = useRef(false)
+  const [seatingNotesEditor, setSeatingNotesEditor] = useState({})
+  const seatingConfigurationOpen = ['structure', 'half-groups', 'restrictions'].includes(seatingWorkspacePanel)
+  const seatingAdjustmentsOpen = ['objective', 'diagnostics'].includes(seatingWorkspacePanel)
   const [seatingManualSeatByStudentId, setSeatingManualSeatByStudentId] = useState({})
   const [seatingManualEmptySeatIds, setSeatingManualEmptySeatIds] = useState([])
   const [seatingLockedStudentIds, setSeatingLockedStudentIds] = useState([])
@@ -5797,6 +5820,12 @@ export function TutoringView() {
   const selectedCooperativeGroupSet = getVisibleCooperativeGroupSet(
     classTutorialGroupSets, selectedCooperativeGroupSetId, isEditingCooperativeGroups,
   )
+  const isCurrentCooperativeVersion = Boolean(
+    selectedCooperativeGroupSet && selectedCooperativeGroupSet.id === latestCooperativeGroupSet?.id,
+  )
+  const cooperativeVersionStatus = selectedCooperativeGroupSet
+    ? `${isCurrentCooperativeVersion ? 'Versió vigent' : 'Versió anterior'} · ${selectedCooperativeGroupSet.name}`
+    : isEditingCooperativeGroups ? 'Esborrany' : 'Proposta sense desar'
   const hasRelationChangesAfterGroupSave = Boolean(
     latestCooperativeGroupSet &&
       classTutorialRelations.some(
@@ -6017,6 +6046,15 @@ export function TutoringView() {
     classTutorialSeatingPlans.find((plan) => plan.id === selectedSeatingPlanId) || null
   const loadedSeatingPlan =
     classTutorialSeatingPlans.find((plan) => plan.id === loadedSeatingPlanId) || null
+  const seatingVersionInView = selectedSeatingPlan?.id || (seatingSaveMode === 'update' ? loadedSeatingPlan?.id : '')
+  const activeSeatingScopeLabels = seatingVersionInView ? SEATING_SCOPES
+    .filter((scope) => activeSeatingSlots[scope.id]?.id === seatingVersionInView)
+    .map((scope) => scope.label.toLocaleLowerCase('ca')) : []
+  const seatingVersionStatus = selectedSeatingPlan ? `Consulta · ${selectedSeatingPlan.title}` :
+    loadedSeatingPlan ? `${seatingSaveMode === 'update' ? 'Editant' : 'Còpia de'} · ${loadedSeatingPlan.title}` : 'Nova proposta'
+  const seatingScopeStatus = seatingVersionInView
+    ? activeSeatingScopeLabels.length ? `Versió activa per a ${activeSeatingScopeLabels.join(', ')}` : 'Versió desada'
+    : 'Pendent de desar'
   const comparisonSeatingPlan =
     classTutorialSeatingPlans.find((plan) => plan.id === comparisonSeatingPlanId) || null
   const visibleSeatingRestrictions =
@@ -6025,16 +6063,6 @@ export function TutoringView() {
     ? materializeSavedSeatingPlan({ plan: selectedSeatingPlan, profilesByStudentId: cooperativeProfilesByStudentId })
     : generatedSeatingPlan
   const visibleSeatingBlockStarts = getSeatingBlockStartColumns(visibleSeatingPlan.layout).slice(1)
-  const seatingPlanAnalysis = useMemo(
-    () =>
-      analyzeTutorialSeatingPlan({
-        getSeatDistance,
-        plan: visibleSeatingPlan,
-        relations: effectiveTutorialRelations,
-        restrictions: visibleSeatingRestrictions,
-      }),
-    [effectiveTutorialRelations, visibleSeatingPlan, visibleSeatingRestrictions],
-  )
   const generatedSeatingPlanAnalysis = useMemo(
     () =>
       analyzeTutorialSeatingPlan({
@@ -6045,6 +6073,12 @@ export function TutoringView() {
       }),
     [effectiveTutorialRelations, generatedSeatingPlan, seatingRestrictions],
   )
+  const seatingPlanAnalysis = selectedSeatingPlan ? analyzeTutorialSeatingPlan({
+    getSeatDistance,
+    plan: visibleSeatingPlan,
+    relations: effectiveTutorialRelations,
+    restrictions: visibleSeatingRestrictions,
+  }) : generatedSeatingPlanAnalysis
   const comparisonSeatingPlanAnalysis = useMemo(
     () =>
       comparisonSeatingPlan
@@ -6571,6 +6605,12 @@ export function TutoringView() {
     )
     const bestCandidate = selectBestSeatingCandidate(candidates)
     if (!bestCandidate) return
+    if (bestCandidate.analysis.score < generatedSeatingPlanAnalysis.score ||
+        (bestCandidate.analysis.score === generatedSeatingPlanAnalysis.score &&
+          bestCandidate.analysis.conflicts.length >= generatedSeatingPlanAnalysis.conflicts.length)) {
+      setSeatingIterationMessage('Les alternatives no milloren la proposta actual. Es conserven els llocs.')
+      return
+    }
 
     setSelectedSeatingPlanId('')
     setSeatingManualSeatByStudentId(lockedAssignments)
@@ -6605,6 +6645,32 @@ export function TutoringView() {
         SEATING_ZONE_OPTIONS.find((zone) => zone.id === seatingIterationZone)?.label.toLocaleLowerCase('ca')
       }: ${zoneIteration.recalculatedStudentIds.length} alumne/s podien canviar de lloc.`,
     )
+  }
+
+  const openSeatingPanel = (panel) => {
+    setSeatingWorkspacePanel(panel)
+    setSeatingHalfGroupAssignmentMode('')
+    setSeatingBlockSeatMode(false)
+    setSeatingMoveStudentId('')
+    setSelectedSeatingStudentId('')
+  }
+
+  const startSeatingMove = (studentId, control) => {
+    openSeatingPanel('')
+    setSeatingMoveStudentId(studentId)
+    const board = control.closest('.seating-editor')
+    const firstSeat = board?.querySelector('[data-free-seat="true"]') || board?.querySelector('[data-placement-target="true"]')
+    firstSeat?.focus()
+  }
+
+  const editSeatingVersion = (plan) => {
+    handleLoadTutorialSeatingPlan(plan)
+    openSeatingPanel('')
+  }
+
+  const previewSeatingVersion = (plan) => {
+    setSelectedSeatingPlanId(plan.id)
+    openSeatingPanel('')
   }
 
   const toggleSeatingGridSeat = (seat, placement) => {
@@ -6797,6 +6863,7 @@ export function TutoringView() {
       delete next[selectedSeatingPlacement.studentId]
       return next
     })
+    setSelectedSeatingStudentId('')
     setSeatingMoveStudentId(selectedSeatingPlacement.studentId)
   }
 
@@ -7054,6 +7121,17 @@ export function TutoringView() {
   }
 
   const handleOpenTutorialSeatingTool = () => {
+    setSeatingWorkspacePanel('')
+    setSeatingHalfGroupAssignmentMode('')
+    setSeatingBlockSeatMode(false)
+    setSeatingMoveStudentId('')
+    setSelectedSeatingStudentId('')
+    if (resumeSeatingDraftRef.current) {
+      resumeSeatingDraftRef.current = false
+      setComparisonSeatingPlanId('')
+      setActiveRelationshipTool('seating')
+      return
+    }
     if (classTutorialSeatingPlan) handleLoadTutorialSeatingPlan(classTutorialSeatingPlan)
     else {
       setSelectedSeatingPlanId('')
@@ -7149,39 +7227,48 @@ export function TutoringView() {
   }
 
   const handleSaveCooperativeGroupSet = async () => {
-    if (visibleCooperativeGroups.length === 0 || cooperativeGroupSetAnalysis.totalStudents === 0) return
+    if (cooperativeSaveBusy || !visibleCooperativeGroups.length || !cooperativeGroupSetAnalysis.totalStudents) return
 
+    setCooperativeSaveError('')
+    setCooperativeSaveBusy(true)
     const fallbackName = `Grups cooperatius ${formatShortDate(getTodayDateInput())}`
-    await saveTutorialGroupSet({
-      classId: activeClassId,
-      excludedStudentIds: getExcludedCooperativeStudentIds(
-        excludedCooperativeStudentIds, unassignedCooperativeStudents,
-      ),
-      generationMeta: cooperativeGroupSetAnalysis.methodology,
-      groupSize: cooperativeGroupSize,
-      groups: visibleCooperativeGroups,
-      lockedStudentIds: cooperativeLockedStudentIds,
-      manualChangeCount: cooperativeEditHistory.past.length,
-      name: cooperativeGroupSetName || fallbackName,
-      observation: cooperativeGroupSetObservation,
-      prioritizeHalfGroups,
-      qualitySnapshot: {
-        criticalGroupCount: cooperativeGroupSetAnalysis.criticalGroupCount,
-        incompatibilityCount: cooperativeGroupSetAnalysis.incompatibilityCount,
-        label: cooperativeGroupSetAnalysis.quality.label,
-        reviewGroupCount: cooperativeGroupSetAnalysis.reviewGroupCount,
-        score: cooperativeGroupSetAnalysis.score,
-        unsupportedStudentCount: cooperativeGroupSetAnalysis.unsupportedStudentCount,
-      },
-      sourceGroupSetId: cooperativeSourceGroupSetId,
-      sourceType: manualCooperativeGroups.length > 0 ? 'manual' : 'automatic',
-      strategy: cooperativeStrategy,
-    })
-    setCooperativeGroupSetName('')
-    setCooperativeGroupSetObservation('')
-    setCooperativeSourceGroupSetId('')
-    setSelectedCooperativeGroupSetId('')
-    setCooperativeEditMode(false)
+    try {
+      await saveTutorialGroupSet({
+        classId: activeClassId,
+        excludedStudentIds: getExcludedCooperativeStudentIds(
+          excludedCooperativeStudentIds, unassignedCooperativeStudents,
+        ),
+        generationMeta: cooperativeGroupSetAnalysis.methodology,
+        groupSize: cooperativeGroupSize,
+        groups: visibleCooperativeGroups,
+        lockedStudentIds: cooperativeLockedStudentIds,
+        manualChangeCount: cooperativeEditHistory.past.length,
+        name: cooperativeGroupSetName || fallbackName,
+        observation: cooperativeGroupSetObservation,
+        prioritizeHalfGroups,
+        qualitySnapshot: {
+          criticalGroupCount: cooperativeGroupSetAnalysis.criticalGroupCount,
+          incompatibilityCount: cooperativeGroupSetAnalysis.incompatibilityCount,
+          label: cooperativeGroupSetAnalysis.quality.label,
+          reviewGroupCount: cooperativeGroupSetAnalysis.reviewGroupCount,
+          score: cooperativeGroupSetAnalysis.score,
+          unsupportedStudentCount: cooperativeGroupSetAnalysis.unsupportedStudentCount,
+        },
+        sourceGroupSetId: cooperativeSourceGroupSetId,
+        sourceType: manualCooperativeGroups.length > 0 ? 'manual' : 'automatic',
+        strategy: cooperativeStrategy,
+      })
+      setCooperativeGroupSetName('')
+      setCooperativeGroupSetObservation('')
+      setCooperativeSourceGroupSetId('')
+      setSelectedCooperativeGroupSetId('')
+      setCooperativeEditMode(false)
+      setCooperativeWorkspacePanel('')
+    } catch {
+      setCooperativeSaveError('No s’ha pogut desar la versió. Torna-ho a provar.')
+    } finally {
+      setCooperativeSaveBusy(false)
+    }
   }
 
   const handleReuseCooperativeGroupSet = (groupSet) => {
@@ -7226,6 +7313,11 @@ export function TutoringView() {
   }
 
   const handleCancelCooperativeEditing = () => {
+    setCooperativeGroupSetName('')
+    setCooperativeGroupSetObservation('')
+    setCooperativeSourceGroupSetId('')
+    setCooperativeLockedStudentIds([])
+    setCooperativeSaveError('')
     setCooperativeEditMode(false)
     setSelectedCooperativeGroupSetId('')
     setSelectedCooperativeGroupId('')
@@ -7560,6 +7652,26 @@ export function TutoringView() {
     }
   }
 
+  function returnToTutoringHome() {
+    homeFocusToolRef.current = activeRelationshipTool
+    setActiveRelationshipTool('')
+    setActivePanel('home')
+  }
+
+  function openOrganizationTool(tool) {
+    if (activePanel !== 'relationships') setActivePanel('relationships')
+    if (tool === 'seating') {
+      handleOpenTutorialSeatingTool()
+    } else {
+      if (tool === 'cooperative') {
+        const resume = activePanel === 'home' && resumeCooperativeClassRef.current === activeClassId
+        resumeCooperativeClassRef.current = ''
+        if (!resume) handleCancelCooperativeEditing()
+      }
+      setActiveRelationshipTool(tool)
+    }
+  }
+
   useSearchNavigation('tutoring', (target) => {
     setSelectedDoipStudentId('')
     setSelectedTutorialRecordStudentId('')
@@ -7567,7 +7679,8 @@ export function TutoringView() {
     setSelectedModifiedStudentId('')
     setSelectedExemptionStudentId('')
     if (target.previewOnly) return
-    if (target.tool !== undefined) setActiveRelationshipTool(target.tool)
+    if (['half-groups', 'cooperative', 'seating'].includes(target.tool)) openOrganizationTool(target.tool)
+    else if (target.panel === 'relationships') setActiveRelationshipTool(target.tool || '')
     if (target.studentId) {
       setSelectedRelationStudentId(target.studentId)
       if (target.action === 'doip') {
@@ -7592,7 +7705,7 @@ export function TutoringView() {
   })
 
   return (
-    <section className="tutoring-view" data-tour="tutoring-view">
+    <section ref={tutorialRootRef} className={`tutoring-view${organizationTool ? ' organizing-class' : ''}`} data-tour="tutoring-view">
       <header className="tutoring-hero" data-tour="tutoring-hero">
         <div>
           <span className="section-kicker">
@@ -7641,7 +7754,7 @@ export function TutoringView() {
               </div>
             </div>
           )}
-          <div className="tutoring-hero-share-controls">
+          {activePanel === 'coordination' && <div className="tutoring-hero-share-controls">
             <EducandEmailInput
               label="Cotutor"
               onChange={setShareTutoringEmail}
@@ -7670,7 +7783,7 @@ export function TutoringView() {
                 {hasRemoteTutoringChanges ? 'Incorporar ara' : 'Comprovar ara'}
               </button>
             )}
-          </div>
+          </div>}
           {(shareTutoringMessage || cloud.sharedTutoringError) && (
             <small
               className={`tutoring-hero-share-message ${
@@ -7682,6 +7795,8 @@ export function TutoringView() {
           )}
         </aside>
       </header>
+
+      {activePanel === 'home' && <GroupToolsMenu onOpen={openOrganizationTool} />}
 
       <div className="tutoring-panel-tabs" aria-label="Vistes de tutoria" data-tour="tutoring-panel-tabs">
         <ContextualTab
@@ -7719,7 +7834,10 @@ export function TutoringView() {
           className={activePanel === 'relationships' ? 'active' : ''}
           help={TUTORING_PANEL_HELP.relationships}
           helpTitle="Relacions i grups"
-          onClick={() => setActivePanel('relationships')}
+          onClick={() => {
+            setActiveRelationshipTool('')
+            setActivePanel('relationships')
+          }}
           type="button"
         >
           <Network size={17} />
@@ -8700,6 +8818,7 @@ export function TutoringView() {
 
       {activePanel === 'relationships' && (
         <section className="tutorial-relationships-panel" data-tour="tutoring-relationships-panel">
+          <GroupToolsMenu onOpen={openOrganizationTool} />
           <section className="tutorial-tool-launch-grid" data-tour="tutoring-relationship-tools">
             <ContextualTab data-tour="tutoring-tool-sociogram" help="Obre un mapa visual estable de les relacions reals del grup i permet enfocar cada alumne." helpTitle="Sociograma" onClick={() => setActiveRelationshipTool('sociogram')} type="button">
               <Network size={25} />
@@ -8708,14 +8827,6 @@ export function TutoringView() {
             <ContextualTab data-tour="tutoring-tool-survey" help="Crea enllaços per recollir respostes de l’alumnat i permet afegir observacions docents." helpTitle="Qüestionari sociomètric" onClick={() => setActiveRelationshipTool('survey')} type="button">
               <ClipboardList size={25} />
               <strong>Qüestionari sociomètric</strong>
-            </ContextualTab>
-            <ContextualTab data-tour="tutoring-tool-groups" help="Genera propostes de grups tenint en compte rols, notes, relacions i restriccions que pots ajustar manualment." helpTitle="Grups" onClick={() => setActiveRelationshipTool('groups')} type="button">
-              <UsersRound size={25} />
-              <strong>Grups</strong>
-            </ContextualTab>
-            <ContextualTab data-tour="tutoring-tool-seating" help="Organitza l’alumnat en una matriu flexible de taules i cadires, amb restriccions, historial i exportació." helpTitle="Disposició d’aula" onClick={handleOpenTutorialSeatingTool} type="button">
-              <LayoutGrid size={25} />
-              <strong>Disposició d’aula</strong>
             </ContextualTab>
             <ContextualTab data-tour="tutoring-tool-reports" help="Converteix les dades del sociograma en lectures docents, prioritats, comparacions i propostes d’actuació." helpTitle="Informes sociomètrics" onClick={() => setActiveRelationshipTool('reports')} type="button">
               <FileText size={25} />
@@ -10442,21 +10553,14 @@ export function TutoringView() {
             </footer>
           </section>
 
-          <section className={`sociometric-import-panel relationship-tool-panel ${['groups', 'half-groups'].includes(activeRelationshipTool) ? 'active' : ''}`}>
-            <header>
-              <div><h2>{activeRelationshipTool === 'half-groups' ? 'Mitjos grups' : 'Grups'}</h2></div>
-              <button className="tool-back-button" onClick={() => setActiveRelationshipTool(activeRelationshipTool === 'half-groups' ? 'groups' : '')} type="button">{activeRelationshipTool === 'half-groups' ? 'Tornar a grups' : 'Tornar a eines'}</button>
-            </header>
-            {activeRelationshipTool === 'groups' && <GroupToolsMenu
-              onOpenCooperative={() => {
-                handleCancelCooperativeEditing()
-                setActiveRelationshipTool('cooperative')
-              }}
-              onOpenHalfGroups={() => setActiveRelationshipTool('half-groups')}
-            />}
+          <section className={`half-group-tool relationship-tool-panel ${activeRelationshipTool === 'half-groups' ? 'active' : ''}`}>
             {activeRelationshipTool === 'half-groups' && <HalfGroupsPanel
+              classId={linkedClassId}
+              draftSession={halfGroupDraftSession}
+              onBack={returnToTutoringHome}
               key={linkedClassId}
-              className={linkedClass?.name || activeClass?.name}
+              className={activeClass?.name}
+              applyClassName={linkedClass?.name || activeClass?.name}
               students={classStudents}
               relations={effectiveTutorialRelations}
               savedProposals={linkedClass?.halfGroupProposals || []}
@@ -10479,83 +10583,44 @@ export function TutoringView() {
               activeRelationshipTool === 'cooperative' ? 'active' : ''
             } ${!isEditingCooperativeGroups ? 'read-only' : ''} ${selectedCooperativeGroup || cooperativeWorkspacePanel ? 'has-inspector' : ''}`}
           >
-            <header className="cooperative-canvas-header">
-              <div className="cooperative-canvas-title">
-                <button
-                  aria-label="Tornar a grups"
-                  className="tool-back-button icon-only"
-                  onClick={() => {
-                    if (isEditingCooperativeGroups && cooperativeEditHistory.past.length > 0 &&
-                      !window.confirm('Vols sortir sense guardar els canvis dels grups?')) return
-                    if (isEditingCooperativeGroups) handleCancelCooperativeEditing()
-                    setActiveRelationshipTool('groups')
-                  }}
-                  type="button"
-                >
-                  <ArrowLeft aria-hidden="true" size={20} />
-                </button>
-                <UsersRound aria-hidden="true" size={26} />
-                <div>
-                  <h2>Grups cooperatius</h2>
-                  <span>
-                    {unassignedCooperativeStudents.length > 0
-                      ? `${unassignedCooperativeStudents.length} alumnes pendents de repartir`
-                      : cooperativeGroupSetAnalysis.reviewGroupCount + cooperativeGroupSetAnalysis.criticalGroupCount === 0
-                      ? 'Proposta equilibrada'
-                      : `${cooperativeGroupSetAnalysis.reviewGroupCount + cooperativeGroupSetAnalysis.criticalGroupCount} grup/s a revisar`}
-                    {' · '}
-                    {visibleCooperativeGroups.length} grups · {cooperativeGroupSetAnalysis.totalStudents} alumnes
-                  </span>
-                </div>
-              </div>
-              <div className="cooperative-canvas-actions">
-                {!isEditingCooperativeGroups && (
-                  <>
-                    <button className="primary-action compact" onClick={handleBeginCooperativeEditing} type="button">
-                      <Pencil size={16} />
-                      Modificar grups
-                    </button>
-                    <button
-                      className="secondary-action compact"
-                      onClick={() => setCooperativeWorkspacePanel((current) => current === 'versions' ? '' : 'versions')}
-                      type="button"
-                    >
-                      <History size={16} />
-                      Versions
-                    </button>
-                  </>
-                )}
-                {isEditingCooperativeGroups && <>
-                <button
-                  className="primary-action compact"
-                  disabled={cooperativeGroupSetAnalysis.totalStudents === 0}
-                  onClick={() => {
+            <TutoringToolHeader
+              title="Grups cooperatius"
+              classLabel={activeClass?.name}
+              status={`${cooperativeVersionStatus} · ${visibleCooperativeGroups.length} grups · ${cooperativeGroupSetAnalysis.totalStudents} alumnes`}
+              onBack={() => {
+                resumeCooperativeClassRef.current = activeClassId
+                returnToTutoringHome()
+              }}
+            >
+              {isEditingCooperativeGroups ? (
+                <>
+                  <button className="tutoring-tool-primary" disabled={cooperativeSaveBusy || !cooperativeGroupSetAnalysis.totalStudents}
+                    onClick={() => {
+                      setSelectedCooperativeGroupId('')
+                      setCooperativeWorkspacePanel('save')
+                    }} type="button">
+                    <Save size={16} /> Desar versió
+                  </button>
+                  <button disabled={cooperativeSaveBusy} onClick={handleCancelCooperativeEditing} type="button">Cancel·lar</button>
+                </>
+              ) : (
+                <>
+                  <button className="tutoring-tool-primary" disabled={classStudents.length < 2}
+                    onClick={handleBeginCooperativeEditing} type="button">
+                    <Pencil size={16} /> {selectedCooperativeGroupSet && !isCurrentCooperativeVersion ? 'Crear versió a partir d’aquesta' : 'Modificar grups'}
+                  </button>
+                  <button aria-expanded={cooperativeWorkspacePanel === 'versions'} onClick={() => {
                     setSelectedCooperativeGroupId('')
-                    setCooperativeWorkspacePanel('save')
-                  }}
-                  type="button"
-                >
-                  <Save size={16} />
-                  Guardar
-                </button>
-                <button className="secondary-action compact" onClick={handleCancelCooperativeEditing} type="button">
-                  Cancel·lar
-                </button>
-                </>}
-                <button
-                  className={cooperativeWorkspacePanel === 'share' ? 'secondary-action compact active' : 'secondary-action compact'}
-                  disabled={cooperativeGroupSetAnalysis.totalStudents === 0}
-                  onClick={() => {
-                    setSelectedCooperativeGroupId('')
-                    setCooperativeWorkspacePanel((current) => (current === 'share' ? '' : 'share'))
-                  }}
-                  type="button"
-                >
-                  <Share2 size={16} />
-                  Compartir
-                </button>
-              </div>
-            </header>
+                    setCooperativeWorkspacePanel((current) => current === 'versions' ? '' : 'versions')
+                  }} type="button"><History size={16} /> Versions</button>
+                </>
+              )}
+              <button aria-expanded={cooperativeWorkspacePanel === 'share'} disabled={!cooperativeGroupSetAnalysis.totalStudents}
+                onClick={() => {
+                  setSelectedCooperativeGroupId('')
+                  setCooperativeWorkspacePanel((current) => current === 'share' ? '' : 'share')
+                }} type="button"><Share2 size={16} /> Exportar i projectar</button>
+            </TutoringToolHeader>
 
             {cooperativeCopyMessage && (
               <div className="cooperative-copy-message" role="status">
@@ -10571,61 +10636,35 @@ export function TutoringView() {
               </div>
             )}
 
-            {selectedCooperativeGroupSet && (
-              <div className="cooperative-saved-active">
-                <div>
-                  <strong>{selectedCooperativeGroupSet.id === latestCooperativeGroupSet?.id ? 'Grups vigents' : 'Versió anterior'}: {selectedCooperativeGroupSet.name}</strong>
-                  <span>
-                    {formatShortDate(selectedCooperativeGroupSet.createdAt?.slice(0, 10))} ·{' '}
-                    {selectedCooperativeGroupSet.groups?.length || 0} grups ·{' '}
-                    {getCooperativeGroupSetOrigin(selectedCooperativeGroupSet)}
-                  </span>
-                  {selectedCooperativeGroupSet.qualitySnapshot && (
-                    <span>
-                      Qualitat guardada: {selectedCooperativeGroupSet.qualitySnapshot.score}/100 ·{' '}
-                      {selectedCooperativeGroupSet.qualitySnapshot.label}. Recalculada ara:{' '}
-                      {cooperativeGroupSetAnalysis.score}/100 · {cooperativeGroupSetAnalysis.quality.label}
-                    </span>
-                  )}
-                  {selectedCooperativeGroupSet.observation && <p>{selectedCooperativeGroupSet.observation}</p>}
-                </div>
-                <div className="cooperative-saved-active-actions">
-                  {selectedCooperativeGroupSet.id !== latestCooperativeGroupSet?.id && <button
-                    className="secondary-action compact"
-                    onClick={() => setSelectedCooperativeGroupSetId('')}
-                    type="button"
-                  >
-                    Tornar als grups vigents
-                  </button>}
-                </div>
-              </div>
-            )}
-
             {hasRelationChangesAfterGroupSave && (
-              <div className="tutorial-seating-warning">
-                <AlertTriangle size={18} />
-                <div>
-                  <strong>Les relacions han canviat des de l’última versió de grups guardada.</strong>
-                  <p>Revisa la proposta abans de reutilitzar-la perquè pot haver canviat algun criteri important.</p>
-                </div>
-              </div>
+              <p className="cooperative-version-notice"><AlertTriangle size={16} /> Les relacions han canviat des de l’última versió desada. Revisa els grups abans de reutilitzar-los.</p>
             )}
 
             {cooperativeWorkspacePanel === 'versions' && (
               <aside className="cooperative-canvas-inspector cooperative-versions-inspector">
                 <header>
                   <div>
-                    <span>Historial</span>
-                    <h3>Versions guardades</h3>
+                    <h3>Versions desades</h3>
                   </div>
                   <button aria-label="Tancar" onClick={() => setCooperativeWorkspacePanel('')} type="button">
                     <X aria-hidden="true" size={18} />
                   </button>
                 </header>
+                {selectedCooperativeGroupSet && (
+                  <div className="cooperative-version-info">
+                    <strong>{selectedCooperativeGroupSet.name}</strong>
+                    <span>{getCooperativeGroupSetOrigin(selectedCooperativeGroupSet)}</span>
+                    {selectedCooperativeGroupSet.qualitySnapshot && (
+                      <span>Qualitat en desar: {selectedCooperativeGroupSet.qualitySnapshot.score}/100 · {selectedCooperativeGroupSet.qualitySnapshot.label}. Amb les dades actuals: {cooperativeGroupSetAnalysis.score}/100 · {cooperativeGroupSetAnalysis.quality.label}.</span>
+                    )}
+                    {selectedCooperativeGroupSet.observation && <p>{selectedCooperativeGroupSet.observation}</p>}
+                    {!isCurrentCooperativeVersion && <button type="button" onClick={() => setSelectedCooperativeGroupSetId('')}>Veure la versió vigent</button>}
+                  </div>
+                )}
                 {classTutorialGroupSets.length > 0 ? (
                   <div className="cooperative-saved-list">
                     {classTutorialGroupSets.map((groupSet) => (
-                      <article className={selectedCooperativeGroupSetId === groupSet.id ? 'active' : ''} key={groupSet.id}>
+                      <article className={selectedCooperativeGroupSet?.id === groupSet.id ? 'active' : ''} key={groupSet.id}>
                         <button
                           onClick={() => {
                             setCooperativeEditDraft(EMPTY_COOPERATIVE_EDIT_DRAFT)
@@ -10634,7 +10673,7 @@ export function TutoringView() {
                           }}
                           type="button"
                         >
-                          <strong>{groupSet.name}</strong>
+                          <strong>{groupSet.name}{groupSet.id === latestCooperativeGroupSet?.id && ' · Vigent'}</strong>
                           <span>
                             {formatShortDate(groupSet.createdAt?.slice(0, 10))} · {groupSet.groups?.length || 0} grups ·{' '}
                             {COOPERATIVE_GROUP_STRATEGIES.find((strategy) => strategy.id === groupSet.strategy)?.label ||
@@ -10672,27 +10711,6 @@ export function TutoringView() {
               >
                 <SlidersHorizontal aria-hidden="true" size={22} />
                 <strong>Configuració</strong>
-                <span>{cooperativeGroupSize === '2' ? 'Parelles' : `Grups de ${cooperativeGroupSize}`}</span>
-                <span>
-                  {COOPERATIVE_GROUP_STRATEGIES.find((strategy) => strategy.id === cooperativeStrategy)?.label ||
-                    'Equilibrat'}
-                </span>
-                <small>{prioritizeHalfGroups ? 'Mitjos grups separats' : 'Grup classe sencer'}</small>
-              </button>
-              <button
-                aria-pressed={prioritizeHalfGroups}
-                className={prioritizeHalfGroups ? 'active' : ''}
-                onClick={() => {
-                  setPrioritizeHalfGroups((current) => !current)
-                  resetCooperativeManualEditing()
-                  setSelectedCooperativeGroupSetId('')
-                }}
-                type="button"
-              >
-                <Layers3 aria-hidden="true" size={22} />
-                <strong>Separar per mig grup</strong>
-                <span>{prioritizeHalfGroups ? 'Activat' : 'Desactivat'}</span>
-                <small>Els alumnes de mitjos grups diferents no es barrejaran.</small>
               </button>
               <button
                 onClick={() => {
@@ -10712,7 +10730,6 @@ export function TutoringView() {
               >
                 <Plus aria-hidden="true" size={24} />
                 <strong>Fer grups manualment</strong>
-                <small>Comença amb grups buits i valora la teva tria.</small>
               </button>
             </nav>}
 
@@ -10768,6 +10785,14 @@ export function TutoringView() {
                     {COOPERATIVE_GROUP_STRATEGIES.find((strategy) => strategy.id === cooperativeStrategy)?.description}
                   </small>
                 </label>
+                <label className="cooperative-half-group-option">
+                  <input type="checkbox" checked={prioritizeHalfGroups} onChange={() => {
+                    setPrioritizeHalfGroups((current) => !current)
+                    resetCooperativeManualEditing()
+                    setSelectedCooperativeGroupSetId('')
+                  }} />
+                  Separar per mig grup
+                </label>
                 <fieldset className="cooperative-exclusion-list">
                   <legend>Alumnes que no entren a classe</legend>
                   <small>Marca qui ha de quedar fora de tots els grups d’aquesta proposta.</small>
@@ -10803,7 +10828,7 @@ export function TutoringView() {
                 <header>
                   <div>
                     <span>Versió nova</span>
-                    <h3>Guardar proposta</h3>
+                    <h3>Desar proposta</h3>
                   </div>
                   <button aria-label="Tancar" onClick={() => setCooperativeWorkspacePanel('')} type="button">
                     <X aria-hidden="true" size={18} />
@@ -10826,17 +10851,15 @@ export function TutoringView() {
                     value={cooperativeGroupSetObservation}
                   />
                 </label>
+                {cooperativeSaveError && <p role="alert">{cooperativeSaveError}</p>}
                 <button
                   className="primary-action"
-                  disabled={cooperativeGroupSetAnalysis.totalStudents === 0}
-                  onClick={() => {
-                    handleSaveCooperativeGroupSet()
-                    setCooperativeWorkspacePanel('')
-                  }}
+                  disabled={cooperativeSaveBusy || cooperativeGroupSetAnalysis.totalStudents === 0}
+                  onClick={handleSaveCooperativeGroupSet}
                   type="button"
                 >
                   <Save size={17} />
-                  Guardar versió
+                  {cooperativeSaveBusy ? 'Desant…' : 'Desar versió'}
                 </button>
                 {unassignedCooperativeStudents.length > 0 && (
                   <small>Els {unassignedCooperativeStudents.length} alumnes pendents quedaran fora dels grups d’aquesta versió.</small>
@@ -10848,8 +10871,7 @@ export function TutoringView() {
               <aside className="cooperative-canvas-inspector cooperative-share-inspector">
                 <header>
                   <div>
-                    <span>Sortida</span>
-                    <h3>Compartir grups</h3>
+                    <h3>Exportar i projectar</h3>
                   </div>
                   <button aria-label="Tancar" onClick={() => setCooperativeWorkspacePanel('')} type="button">
                     <X aria-hidden="true" size={18} />
@@ -10867,7 +10889,7 @@ export function TutoringView() {
                   } catch (error) { setCooperativeCopyMessage(error.message) }
                 }} type="button">
                   <FileDown aria-hidden="true" size={19} />
-                  <span><strong>Exportar llista amb fotos</strong><small>Imprimir o desar en PDF. Només grups, noms i fotos.</small></span>
+                  <span><strong>Exportar llista amb fotos</strong><small>Llista de grups, noms, fotos i rols per imprimir o desar en PDF.</small></span>
                 </button>
                 <button onClick={() => handleCopyCooperativeGroups('teacher')} type="button">
                   <Clipboard aria-hidden="true" size={19} />
@@ -10880,7 +10902,7 @@ export function TutoringView() {
                   <ClipboardList aria-hidden="true" size={19} />
                   <span>
                     <strong>Copiar per a l’alumnat</strong>
-                    <small>Només mostra la composició dels grups.</small>
+                    <small>Noms i rols per compartir amb la classe.</small>
                   </span>
                 </button>
                 <button onClick={() => setShowCooperativeProjection(true)} type="button">
@@ -10897,52 +10919,21 @@ export function TutoringView() {
               <div className="empty-state compact">Calen almenys dos alumnes per generar grups cooperatius.</div>
             ) : (
               <>
-                <section
-                  className={`cooperative-overview-status ${
-                    cooperativeGroupSetAnalysis.reviewGroupCount +
-                      cooperativeGroupSetAnalysis.criticalGroupCount ===
-                    0
-                      ? 'balanced'
-                      : 'review'
-                  }`}
-                >
-                  {cooperativeGroupSetAnalysis.reviewGroupCount +
-                    cooperativeGroupSetAnalysis.criticalGroupCount ===
-                  0 ? (
-                    <CheckCircle2 aria-hidden="true" size={18} />
-                  ) : (
-                    <AlertTriangle aria-hidden="true" size={18} />
-                  )}
-                  <strong>
-                    {cooperativeGroupSetAnalysis.reviewGroupCount +
-                      cooperativeGroupSetAnalysis.criticalGroupCount ===
-                    0
-                      ? 'Proposta equilibrada'
-                      : `${cooperativeGroupSetAnalysis.reviewGroupCount + cooperativeGroupSetAnalysis.criticalGroupCount} grup/s a revisar`}
-                  </strong>
-                  <span>
-                    {visibleCooperativeGroups.length} grups · {cooperativeGroupSetAnalysis.totalStudents} alumnes
-                  </span>
-                  {manualCooperativeGroups.length > 0 && <em>Editada manualment</em>}
-                </section>
-                {visibleExcludedCooperativeStudentIds.length > 0 && (
-                  <p className="cooperative-excluded-summary">
-                    Fora dels grups: {visibleExcludedCooperativeStudentIds.map((id) =>
-                      formatCooperativeStudentName(classStudents.find((student) => student.id === id)?.name || ''),
-                    ).filter(Boolean).join(', ')}
-                  </p>
-                )}
-                {manualCooperativeBuild && !selectedCooperativeGroupSet && (
-                  <section className="cooperative-manual-assignment">
-                    <strong>Repartiment manual · {unassignedCooperativeStudents.length} pendents</strong>
-                    <p>Escriu un nom dins del grup on vols afegir l’alumne. La valoració s’actualitza amb cada canvi.</p>
+                {(visibleExcludedCooperativeStudentIds.length > 0 || unassignedCooperativeStudents.length > 0) && (
+                  <details className="cooperative-unassigned">
+                    <summary>
+                      {unassignedCooperativeStudents.length > 0 && `Pendents de repartir (${unassignedCooperativeStudents.length})`}
+                      {unassignedCooperativeStudents.length > 0 && visibleExcludedCooperativeStudentIds.length > 0 && ' · '}
+                      {visibleExcludedCooperativeStudentIds.length > 0 && `Fora dels grups (${visibleExcludedCooperativeStudentIds.length})`}
+                    </summary>
                     {unassignedCooperativeStudents.length > 0 && (
-                      <small>Pendents: {unassignedCooperativeStudents.map((student) =>
-                        formatCooperativeStudentName(student.name)).join(', ')}</small>
+                      <p><strong>Pendents de repartir</strong> · {unassignedCooperativeStudents.map((student) => formatCooperativeStudentName(student.name)).join(', ')}</p>
                     )}
-                  </section>
+                    {visibleExcludedCooperativeStudentIds.length > 0 && (
+                      <p><strong>Fora dels grups</strong> · {classStudents.filter((student) => visibleExcludedCooperativeStudentIds.includes(student.id)).map((student) => formatCooperativeStudentName(student.name)).join(', ')}</p>
+                    )}
+                  </details>
                 )}
-
                 {selectedCooperativeGroup && !cooperativeWorkspacePanel && (
                   <section
                     className="cooperative-group-detail cooperative-canvas-inspector"
@@ -10954,7 +10945,7 @@ export function TutoringView() {
                           {selectedCooperativeGroup.analysis?.quality.label} · {selectedCooperativeGroup.analysis?.score}/100
                         </span>
                         <div className="cooperative-detail-title-row">
-                          <h3>{selectedCooperativeGroup.name}</h3>
+                          <h3 id="cooperative-detail-title" tabIndex={-1}>{selectedCooperativeGroup.name}</h3>
                           {selectedCooperativeGroup.locked && (
                             <span className="cooperative-lock-badge">
                               <Lock aria-hidden="true" size={13} />
@@ -10989,7 +10980,11 @@ export function TutoringView() {
                         )}
                         <button
                           className="icon-button subtle"
-                          onClick={() => setSelectedCooperativeGroupId('')}
+                          aria-label="Tancar detall"
+                          onClick={() => {
+                            setSelectedCooperativeGroupId('')
+                            document.getElementById(`cooperative-detail-trigger-${selectedCooperativeGroup.id}`)?.focus()
+                          }}
                           title="Tancar detall"
                           type="button"
                         >
@@ -11021,14 +11016,16 @@ export function TutoringView() {
                           }
                           type="button"
                         >
-                          Guardar nom
+                          Desar nom
                         </button>
                       </div>
                     )}
 
                     <div className="cooperative-detail-layout">
                       <section>
-                        <h4>Alumnes i perfils</h4>
+                        <h4>Alumnes i rols</h4>
+                        {isCurrentCooperativeVersion && <p>Els canvis de rol es desen ara a la versió vigent.</p>}
+                        {isEditingCooperativeGroups && <p>Els rols es desaran amb aquesta versió.</p>}
                         <div className="cooperative-detail-members">
                           {selectedCooperativeGroup.members.map((member) => (
                             <article className={`cooperative-detail-member ${member.performanceLevel}`} key={member.student.id}>
@@ -11036,7 +11033,23 @@ export function TutoringView() {
                                 <strong>{formatCooperativeStudentName(member.student.name)}</strong>
                                 <span>{member.halfGroup}</span>
                                 <small>{member.academicSourceLabel}</small>
+                                {member.isStar && <small><Star aria-hidden="true" size={13} /> Alumne estrella</small>}
                               </div>
+                              {isCurrentCooperativeVersion || isEditingCooperativeGroups ? (
+                                <label>
+                                  Rol cooperatiu
+                                  <select
+                                    aria-label={`Rol cooperatiu de ${formatCooperativeStudentName(member.student.name)}`}
+                                    onChange={(event) => handleSetCooperativeMemberRole(member.student.id, event.target.value)}
+                                    value={selectedCooperativeGroup.memberRoles?.[member.student.id] || ''}
+                                  >
+                                    <option value="">Sense rol</option>
+                                    {COOPERATIVE_ROLES.map((role) => <option key={role} value={role}>{role}</option>)}
+                                  </select>
+                                </label>
+                              ) : (
+                                <span>{selectedCooperativeGroup.memberRoles?.[member.student.id] || 'Sense rol'}</span>
+                              )}
                               <div className="cooperative-member-labels">
                                 {(member.pedagogicalLabels || []).map((label) => (
                                   <span className={label.tone} key={label.id}>
@@ -11366,8 +11379,8 @@ export function TutoringView() {
                     >
                       <header>
                         <div>
-                          <span>{group.name}</span>
-                          <strong>{group.members.length} alumnes</strong>
+                          <h3>{group.name}</h3>
+                          <span className="cooperative-card-count">{group.members.length} alumnes</span>
                           {group.locked && (
                             <small className="cooperative-card-lock">
                               <Lock aria-hidden="true" size={12} />
@@ -11375,62 +11388,37 @@ export function TutoringView() {
                             </small>
                           )}
                         </div>
-                        <div className="cooperative-group-status">
-                          <em
-                            className={
-                              ['positive', 'good'].includes(group.analysis?.quality.tone)
-                                ? 'positive'
-                                : 'warning'
-                            }
-                          >
-                            {['positive', 'good'].includes(group.analysis?.quality.tone)
-                              ? 'Equilibrat'
-                              : 'A revisar'}
-                          </em>
-                        </div>
+                        {group.analysis && !['positive', 'good'].includes(group.analysis.quality.tone) && (
+                          <span className="cooperative-review-flag">
+                            <AlertTriangle size={14} /> {group.analysis.quality.tone === 'danger' ? 'Revisió prioritària' : 'A revisar'}
+                          </span>
+                        )}
                       </header>
 
                       <div className="cooperative-group-members">
-                        {group.members.map((member) => (
-                          <div className="cooperative-member-with-role" key={member.student.id}>
-                            <button
+                        {group.members.map((member) => isEditingCooperativeGroups ? (
+                          <button
                             aria-label={`Seleccionar ${formatCooperativeStudentName(member.student.name)} per moure a un altre grup`}
                             aria-pressed={cooperativeEditDraft.studentId === member.student.id}
-                            className={`cooperative-member compact cooperative-member-quick-select ${member.performanceLevel} ${cooperativeEditDraft.studentId === member.student.id ? 'quick-selected' : ''}`}
-                            disabled={
-                              !isEditingCooperativeGroups ||
-                              group.members.length <= 2 ||
-                              !canModifyCooperativeMember({
-                                group,
-                                lockedStudentIds: cooperativeLockedStudentIds,
-                                studentId: member.student.id,
-                              })
-                            }
+                            className={`cooperative-member compact cooperative-member-quick-select ${cooperativeEditDraft.studentId === member.student.id ? 'quick-selected' : ''}`}
+                            disabled={group.members.length <= 2 || !canModifyCooperativeMember({
+                              group,
+                              lockedStudentIds: cooperativeLockedStudentIds,
+                              studentId: member.student.id,
+                            })}
+                            key={member.student.id}
                             onClick={() => handleStartCooperativeQuickMove(member.student.id, group.id)}
                             type="button"
                           >
-                            <strong>{formatCooperativeStudentName(member.student.name)}</strong>
-                            {member.isStar && (
-                              <Star
-                                aria-label="Alumne estrella"
-                                className="cooperative-member-star"
-                                fill="currentColor"
-                                size={15}
-                              />
+                            {formatCooperativeStudentName(member.student.name)}
+                          </button>
+                        ) : (
+                          <span className="cooperative-roster-name" key={member.student.id}>
+                            {formatCooperativeStudentName(member.student.name)}
+                            {group.memberRoles?.[member.student.id] && (
+                              <small className="cooperative-roster-role"> · {group.memberRoles[member.student.id]}</small>
                             )}
-                            </button>
-                            <select
-                              aria-label={`Rol cooperatiu de ${formatCooperativeStudentName(member.student.name)}`}
-                              disabled={Boolean(selectedCooperativeGroupSet &&
-                                selectedCooperativeGroupSet.id !== latestCooperativeGroupSet?.id) ||
-                                (!selectedCooperativeGroupSet && !isEditingCooperativeGroups)}
-                              onChange={(event) => handleSetCooperativeMemberRole(member.student.id, event.target.value)}
-                              value={group.memberRoles?.[member.student.id] || ''}
-                            >
-                              <option value="">Sense rol</option>
-                              {COOPERATIVE_ROLES.map((role) => <option key={role} value={role}>{role}</option>)}
-                            </select>
-                          </div>
+                          </span>
                         ))}
                       </div>
                       {manualCooperativeBuild && !selectedCooperativeGroupSet && (
@@ -11510,20 +11498,21 @@ export function TutoringView() {
 
                       <button
                         aria-expanded={selectedCooperativeGroupId === group.id}
+                        aria-label={`${selectedCooperativeGroupId === group.id ? 'Tancar detall' : isEditingCooperativeGroups ? 'Detall i modificació' : 'Detall i rols'} de ${group.name}`}
                         className="cooperative-group-detail-button"
+                        id={`cooperative-detail-trigger-${group.id}`}
                         onClick={() => {
+                          const open = selectedCooperativeGroupId !== group.id
                           setCooperativeWorkspacePanel('')
-                          setSelectedCooperativeGroupId((current) => {
-                            const nextId = current === group.id ? '' : group.id
-                            setCooperativeRenameDraft(nextId ? group.name : '')
-                            return nextId
-                          })
+                          setSelectedCooperativeGroupId(open ? group.id : '')
+                          setCooperativeRenameDraft(open ? group.name : '')
+                          if (open) requestAnimationFrame(() => document.getElementById('cooperative-detail-title')?.focus())
                         }}
                         type="button"
                       >
                         <Eye aria-hidden="true" size={16} />
                         {selectedCooperativeGroupId === group.id ? 'Tancar detall' :
-                          isEditingCooperativeGroups ? 'Detall i modificació' : 'Detall'}
+                          isEditingCooperativeGroups ? 'Detall i modificació' : 'Detall i rols'}
                       </button>
                     </article>
                   ))}
@@ -11601,202 +11590,93 @@ export function TutoringView() {
           </section>
 
           <section
-            className={`tutorial-seating-planner-panel relationship-tool-panel seating-panel-${seatingWorkspacePanel || 'none'} ${
+            data-panel-open={Boolean(seatingWorkspacePanel)}
+            className={`tutorial-seating-planner-panel seating-editor relationship-tool-panel seating-panel-${seatingWorkspacePanel || 'none'} ${
               activeRelationshipTool === 'seating' ? 'active' : ''
             }`}
           >
-            <header className="tutorial-seating-app-header">
-              <div className="tutorial-seating-title">
-                <button
-                  aria-label="Tornar a les eines de tutoria"
-                  className="tutorial-seating-back"
-                  onClick={() => setActiveRelationshipTool('')}
-                  type="button"
-                >
-                  <ArrowLeft aria-hidden="true" size={22} />
+            <TutoringToolHeader
+              title="Disposició d’aula"
+              classLabel={activeClass?.name}
+              status={`${seatingVersionStatus} · ${seatingScopeStatus}`}
+              onBack={() => {
+                resumeSeatingDraftRef.current = true
+                returnToTutoringHome()
+              }}
+            >
+              <button aria-expanded={seatingConfigurationOpen} disabled={Boolean(selectedSeatingPlan)} onClick={() => openSeatingPanel(seatingConfigurationOpen ? '' : 'structure')} type="button">
+                <SlidersHorizontal aria-hidden="true" size={16} /> Configurar
+              </button>
+              <button aria-expanded={seatingAdjustmentsOpen} onClick={() => openSeatingPanel(seatingAdjustmentsOpen ? '' : selectedSeatingPlan ? 'diagnostics' : 'objective')} type="button">
+                <TrendingUp aria-hidden="true" size={16} /> Ajustar
+              </button>
+              <button aria-expanded={seatingWorkspacePanel === 'versions'} onClick={() => openSeatingPanel(seatingWorkspacePanel === 'versions' ? '' : 'versions')} type="button">
+                <History aria-hidden="true" size={16} /> Versions
+              </button>
+              {selectedSeatingPlan ? (
+                <button className="tutoring-tool-primary" onClick={() => editSeatingVersion(selectedSeatingPlan)} type="button">
+                  Modificar versió
                 </button>
-                <LayoutGrid aria-hidden="true" size={25} />
+              ) : (
+                <button aria-expanded={seatingWorkspacePanel === 'save'} className="tutoring-tool-primary" onClick={() => openSeatingPanel(seatingWorkspacePanel === 'save' ? '' : 'save')} type="button">
+                  <Save aria-hidden="true" size={16} /> Desar
+                </button>
+              )}
+            </TutoringToolHeader>
+
+            {generatedSeatingPlan.unplacedProfiles.length > 0 && !selectedSeatingPlan && (
+              <div className="tutorial-seating-pending-list">
+                <strong>Sense seient ({generatedSeatingPlan.unplacedProfiles.length})</strong>
+                <span>Tria un alumne i després una taula.</span>
                 <div>
-                  <span>Mode tutoria</span>
-                  <h2>Disposició d’aula</h2>
+                  {generatedSeatingPlan.unplacedProfiles.map((profile) => (
+                    <button
+                      aria-pressed={seatingMoveStudentId === profile.student.id}
+                      draggable
+                      onClick={(event) => startSeatingMove(profile.student.id, event.currentTarget)}
+                      key={profile.student.id}
+                      onDragStart={(event) => handleSeatingPendingDragStart(event, profile.student.id)}
+                      onDragEnd={() => setDraggingSeatingStudentId('')}
+                      type="button"
+                    >
+                      {getSeatingShortName(profile.student.name)}
+                    </button>
+                  ))}
                 </div>
-                <button
-                  className={`tutorial-seating-score-chip ${seatingPlanAnalysis.quality.tone}`}
-                  onClick={() => setSeatingWorkspacePanel('diagnostics')}
-                  type="button"
-                >
-                  <strong>{seatingPlanAnalysis.score}/100</strong>
-                  <span>· {seatingPlanAnalysis.conflicts.length} conflicte/s</span>
-                </button>
               </div>
-              <div className="tutorial-seating-header-actions">
-                <button onClick={() => downloadTutorialSeatingJpeg(visibleSeatingPlan, activeClass?.name)} type="button">
-                  <FileDown aria-hidden="true" size={17} />
-                  Descarregar JPG
-                </button>
-                <button className="primary" disabled={Boolean(selectedSeatingPlan)} onClick={handleImproveSeatingPlan} type="button">
-                  <TrendingUp aria-hidden="true" size={17} />
-                  Millorar
-                </button>
-                <button
-                  className={seatingWorkspacePanel === 'structure' ? 'active' : ''}
-                  onClick={() => setSeatingWorkspacePanel((current) => (current === 'structure' ? '' : 'structure'))}
-                  type="button"
-                >
-                  <SlidersHorizontal aria-hidden="true" size={17} />
-                  Configurar
-                </button>
-                <button className="save" onClick={() => {
-                  if (selectedSeatingPlan) handleLoadTutorialSeatingPlan(selectedSeatingPlan)
-                  setSeatingWorkspacePanel('save')
-                }} type="button">
-                  <Save aria-hidden="true" size={17} />
-                  Guardar
-                </button>
-                <button
-                  className={seatingShowStudentPhotos ? 'active' : ''}
-                  onClick={() => setSeatingShowStudentPhotos((current) => !current)}
-                  type="button"
-                >
-                  <Image aria-hidden="true" size={17} />
-                  {seatingShowStudentPhotos ? 'Amagar fotos' : 'Mostrar fotos'}
-                </button>
-                <button onClick={() => setSeatingWorkspacePanel('diagnostics')} type="button">
-                  <BarChart3 aria-hidden="true" size={17} />
-                  Més
-                </button>
-              </div>
-            </header>
+            )}
 
-            <section className="tutorial-active-seating" aria-label="Disposicions actives">
-              {SEATING_SCOPES.map(scope => {
-                const activePlan = activeSeatingSlots[scope.id]
-                return <article key={scope.id} className={activePlan ? 'enabled' : ''}>
-                  <strong>{scope.label}</strong>
-                  <span>{activePlan ? activePlan.title : scope.id === 'all' ? 'Desa la primera disposició per activar-la' : 'Desactivada'}</span>
-                  <label>
-                    <span className="sr-only">Disposició activa · {scope.label}</span>
-                    <select disabled={activeSeatingSlotBusy || !classTutorialSeatingPlans.length} value={activePlan?.id || ''} onChange={async event => {
-                      const planId = event.target.value
-                      setActiveSeatingSlotBusy(true)
-                      setActiveSeatingSlotError('')
-                      try { await setActiveSeatingSlot(activeClassId, scope.id, planId) }
-                      catch (error) { setActiveSeatingSlotError(error.message) }
-                      finally { setActiveSeatingSlotBusy(false) }
-                    }}>
-                      {scope.id !== 'all' && <option value="">Desactivada</option>}
-                      {scope.id === 'all' && !activePlan && <option value="">Sense disposició desada</option>}
-                      {classTutorialSeatingPlans.map(plan => <option key={plan.id} value={plan.id}>{plan.title || 'Disposició guardada'}</option>)}
-                    </select>
-                  </label>
-                  {activePlan && <button type="button" onClick={() => setSelectedSeatingPlanId(activePlan.id)}>Veure disposició</button>}
-                  {scope.id === 'all' && <small>Sempre activa</small>}
-                </article>
-              })}
-              {activeSeatingSlotError && <p role="alert">{activeSeatingSlotError}</p>}
-            </section>
-
-            <div className="tutorial-seating-version-context">
-              <div>
-                <strong>{selectedSeatingPlan ? `Consultant: ${selectedSeatingPlan.title}` : loadedSeatingPlan ? `${seatingSaveMode === 'update' ? 'Modificant' : 'Nova versió a partir de'}: ${loadedSeatingPlan.title}` : 'Nova disposició'}</strong>
-                <span>{selectedSeatingPlan ? 'Tria si vols modificar aquesta versió o crear-ne una de nova.' : seatingSaveMode === 'update' && loadedSeatingPlan ? 'En guardar, s’actualitzarà aquesta mateixa versió.' : 'En guardar, es crearà una versió nova.'}</span>
-              </div>
-              {selectedSeatingPlan && <button onClick={() => handleLoadTutorialSeatingPlan(selectedSeatingPlan)} type="button">Modificar versió</button>}
-              {(selectedSeatingPlan || loadedSeatingPlan) && <button onClick={() => {
-                if (selectedSeatingPlan) handleDuplicateTutorialSeatingPlan(selectedSeatingPlan)
-                else {
-                  setSeatingSaveMode('new')
-                  setSeatingPlanName((name) => `${name || loadedSeatingPlan.title} · nova versió`)
-                  setSeatingSaveAsActive(false)
-                  setSeatingSaveMessage('')
-                  setSeatingWorkspacePanel('save')
-                }
-              }} disabled={seatingSaveBusy || (!selectedSeatingPlan && seatingSaveMode === 'new')} type="button">Crear nova versió</button>}
-            </div>
-
-            <SeatingNextNotes
-              key={activeClassId}
-              onSave={(text) => updateSeatingNextNotes(activeClassId, text)}
-              value={activeClass?.seatingNextNotes || ''}
-            />
-
-            <nav aria-label="Eines de disposició d’aula" className="tutorial-seating-side-toolbar">
-              <button
-                className={seatingWorkspacePanel === 'structure' ? 'active' : ''}
-                onClick={() => setSeatingWorkspacePanel('structure')}
-                type="button"
-              >
-                <LayoutGrid aria-hidden="true" size={22} />
-                <strong>Estructura</strong>
-                <span>{normalizeSeatingBlocks(seatingLayout.blocks).join(' · ') || 'Clàssica'}</span>
-              </button>
-              <button
-                className={seatingWorkspacePanel === 'objective' ? 'active' : ''}
-                onClick={() => setSeatingWorkspacePanel('objective')}
-                type="button"
-              >
-                <TrendingUp aria-hidden="true" size={22} />
-                <strong>Objectiu</strong>
-                <span>
-                  {SEATING_ITERATION_OBJECTIVES.find((item) => item.id === seatingIterationObjective)?.label}
+            {seatingMoveStudentId && (
+              <div className="seating-placement-prompt" role="status">
+                <span>Tria la taula per a {classStudents.find((student) => student.id === seatingMoveStudentId)?.name}.{' '}
+                  {generatedSeatingPlan.placements.some((placement) => placement.studentId === seatingMoveStudentId)
+                    ? 'En una taula ocupada, els dos alumnes intercanviaran llocs.'
+                    : 'En una taula ocupada, l’altre alumne quedarà pendent.'}
                 </span>
-              </button>
-              <button
-                className={seatingWorkspacePanel === 'half-groups' ? 'active' : ''}
-                onClick={() => setSeatingWorkspacePanel('half-groups')}
-                type="button"
-              >
-                <UsersRound aria-hidden="true" size={22} />
-                <strong>Mig grup</strong>
-                <span>
-                  {seatingLayout.halfGroupSeatIds.A.length + seatingLayout.halfGroupSeatIds.B.length} posicions
-                </span>
-              </button>
-              <button
-                className={seatingWorkspacePanel === 'restrictions' ? 'active' : ''}
-                onClick={() => setSeatingWorkspacePanel('restrictions')}
-                type="button"
-              >
-                <ShieldAlert aria-hidden="true" size={22} />
-                <strong>Restriccions</strong>
-                <span>{seatingRestrictionCount} actives</span>
-              </button>
-              <button
-                className={seatingWorkspacePanel === 'versions' ? 'active' : ''}
-                onClick={() => setSeatingWorkspacePanel('versions')}
-                type="button"
-              >
-                <History aria-hidden="true" size={22} />
-                <strong>Versions</strong>
-                <span>{classTutorialSeatingPlans.length} guardades</span>
-              </button>
-            </nav>
+                <button onClick={() => setSeatingMoveStudentId('')} type="button">Cancel·lar moviment</button>
+              </div>
+            )}
 
             {seatingWorkspacePanel && (
               <aside className="tutorial-seating-config-panel">
                 <header>
-                  <div>
-                    <span>Configuració</span>
-                    <h3>
-                      {seatingWorkspacePanel === 'structure'
-                        ? 'Estructura física de l’aula'
-                        : seatingWorkspacePanel === 'objective'
-                          ? 'Objectiu de la proposta'
-                          : seatingWorkspacePanel === 'half-groups'
-                            ? 'Organització del mig grup'
-                            : seatingWorkspacePanel === 'restrictions'
-                              ? 'Restriccions de l’aula'
-                              : seatingWorkspacePanel === 'versions'
-                                ? 'Versions guardades'
-                                : seatingWorkspacePanel === 'save'
-                                  ? 'Guardar disposició'
-                                  : 'Lectura de la proposta'}
-                    </h3>
-                  </div>
-                  <button aria-label="Tancar configuració" onClick={() => setSeatingWorkspacePanel('')} type="button">
+                  <h3>{seatingConfigurationOpen ? 'Configurar l’aula' : seatingAdjustmentsOpen ? 'Ajustar la proposta' :
+                    seatingWorkspacePanel === 'versions' ? 'Versions de la disposició' : 'Desar disposició'}</h3>
+                  <button aria-label="Tancar el panell" onClick={() => openSeatingPanel('')} type="button">
                     <X aria-hidden="true" size={17} />
                   </button>
                 </header>
+
+                {(seatingConfigurationOpen || seatingAdjustmentsOpen) && (
+                  <nav aria-label={seatingConfigurationOpen ? 'Opcions de l’aula' : 'Opcions de la proposta'} className="seating-option-tabs">
+                    {(seatingConfigurationOpen
+                      ? [['structure', 'Estructura'], ['half-groups', 'Taules A/B'], ['restrictions', 'Llocs fixos i restriccions']]
+                      : [['objective', 'Generar'], ['diagnostics', 'Lectura']]).map(([id, label]) =>
+                      <button aria-pressed={seatingWorkspacePanel === id} disabled={Boolean(selectedSeatingPlan) && id === 'objective'}
+                        key={id} onClick={() => openSeatingPanel(id)} type="button">{label}</button>
+                    )}
+                  </nav>
+                )}
 
                 {seatingWorkspacePanel === 'structure' && (
                   <div className="tutorial-seating-structure-editor">
@@ -11932,7 +11812,7 @@ export function TutoringView() {
                       taules
                     </strong>
                     <div className="tutorial-seating-structure-presets">
-                      <span>Presets ràpids</span>
+                      <span>Distribucions habituals</span>
                       <div>
                         {SEATING_STRUCTURE_PRESETS.map((preset) => (
                           <button
@@ -11952,7 +11832,7 @@ export function TutoringView() {
                       Aplicar estructura
                     </button>
                     <p className="tutorial-seating-config-note">
-                      Després podràs eliminar o afegir taules individuals clicant directament al plànol.
+                      Aplicar una estructura redistribueix els alumnes i allibera els llocs fixos, els bloquejos i les taules A/B.
                     </p>
                   </div>
                 )}
@@ -11982,12 +11862,35 @@ export function TutoringView() {
                     </button>
                     <button onClick={handleGenerateSeatingVariant} type="button">
                       <RefreshCw aria-hidden="true" size={16} />
-                      Regenerar proposta
+                      {seatingReviewRows.length ? `Recol·locar els marcats (${seatingReviewRows.length})` : 'Regenerar proposta'}
                     </button>
                     <button className="primary" onClick={handleImproveSeatingPlan} type="button">
                       <TrendingUp aria-hidden="true" size={16} />
-                      Millorar proposta
+                      Cercar una millora
                     </button>
+                    <div className="tutorial-seating-zone-iteration">
+                      <select
+                        aria-label="Zona que es vol recalcular"
+                        disabled={Boolean(selectedSeatingPlan)}
+                        onChange={(event) => setSeatingIterationZone(event.target.value)}
+                        value={seatingIterationZone}
+                      >
+                        {SEATING_ZONE_OPTIONS.map((zone) => (
+                          <option key={zone.id} value={zone.id}>
+                            {zone.label}
+                          </option>
+                        ))}
+                      </select>
+                      <button
+                        disabled={Boolean(selectedSeatingPlan)}
+                        onClick={handleRecalculateSeatingZone}
+                        type="button"
+                      >
+                        <RefreshCw aria-hidden="true" size={15} />
+                        Recalcular zona
+                      </button>
+                    </div>
+                    {seatingIterationMessage && <p role="status">{seatingIterationMessage}</p>}
                   </div>
                 )}
 
@@ -12050,7 +11953,8 @@ export function TutoringView() {
 
                 {seatingWorkspacePanel === 'restrictions' && (
                   <div className="tutorial-seating-simple-panel">
-                    <strong>{seatingRestrictionCount} restriccions actives</strong>
+                    <strong>{seatingLockedStudentIds.length} llocs fixos · {seatingRestrictionCount} restriccions</strong>
+                    <p>Tria un alumne al plànol i prem «Fixar lloc» per mantenir-lo en aquesta taula.</p>
                     <p>Selecciona un alumne per editar proximitats i zones, o bloqueja una taula lliure.</p>
                     <button
                       className={seatingBlockSeatMode ? 'primary' : ''}
@@ -12096,9 +12000,16 @@ export function TutoringView() {
                     </label>
                     <button className="primary" disabled={seatingSaveBusy || Boolean(selectedSeatingPlan)} onClick={() => handleSaveTutorialSeatingPlan()} type="button">
                       <Save aria-hidden="true" size={16} />
-                      {seatingSaveBusy ? 'Guardant…' : seatingSaveMode === 'update' && loadedSeatingPlan ? 'Guardar canvis' : 'Guardar nova versió'}
+                      {seatingSaveBusy ? 'Desant…' : seatingSaveMode === 'update' && loadedSeatingPlan ? 'Desar canvis' : 'Desar nova versió'}
                     </button>
-                    {selectedSeatingPlan && <p>Prem «Modificar versió» o «Crear nova versió» per començar.</p>}
+                    {loadedSeatingPlan && seatingSaveMode === 'update' && (
+                      <button disabled={seatingSaveBusy} onClick={() => {
+                        setSeatingSaveMode('new')
+                        setSeatingPlanName((name) => `${name || loadedSeatingPlan.title} · còpia`)
+                        setSeatingSaveAsActive(false)
+                        setSeatingSaveMessage('')
+                      }} type="button">Desar com a nova versió</button>
+                    )}
                     {seatingSaveMessage && <p role="status">{seatingSaveMessage}</p>}
                   </div>
                 )}
@@ -12130,7 +12041,66 @@ export function TutoringView() {
                         </span>
                       </article>
                     ))}
-                    <button onClick={resetSeatingManualChanges} type="button">
+                    {seatingQualityComparison && (
+                      <div
+                        className={`tutorial-seating-quality-comparison ${
+                          seatingQualityComparison.scoreDelta > 0
+                            ? 'improved'
+                            : seatingQualityComparison.scoreDelta < 0
+                              ? 'worsened'
+                              : 'stable'
+                        }`}
+                      >
+                        {seatingQualityComparison.scoreDelta > 0 ? (
+                          <TrendingUp aria-hidden="true" size={19} />
+                        ) : seatingQualityComparison.scoreDelta < 0 ? (
+                          <TrendingDown aria-hidden="true" size={19} />
+                        ) : (
+                          <BarChart3 aria-hidden="true" size={19} />
+                        )}
+                        <div>
+                          <strong>
+                            {seatingQualityComparison.scoreDelta > 0
+                              ? `El canvi millora ${seatingQualityComparison.scoreDelta} punts`
+                              : seatingQualityComparison.scoreDelta < 0
+                                ? `El canvi empitjora ${Math.abs(seatingQualityComparison.scoreDelta)} punts`
+                                : 'El canvi manté la mateixa puntuació'}
+                          </strong>
+                          <p>
+                            {seatingQualityBaseline.reason}: {seatingQualityBaseline.score}/100 ({seatingQualityBaseline.label}).
+                            Ara: {seatingPlanAnalysis.score}/100 ({seatingPlanAnalysis.quality.label}).
+                            {seatingQualityComparison.conflictDelta !== 0
+                              ? ` ${
+                                  seatingQualityComparison.conflictDelta > 0
+                                    ? `S’han afegit ${seatingQualityComparison.conflictDelta} conflicte/s.`
+                                    : `S’han resolt ${Math.abs(seatingQualityComparison.conflictDelta)} conflicte/s.`
+                                }`
+                              : ' El nombre de conflictes no ha canviat.'}
+                          </p>
+                        </div>
+                        <button onClick={() => setSeatingQualityBaseline(null)} type="button">
+                          <X aria-hidden="true" size={15} />
+                          <span className="sr-only">Tancar comparació</span>
+                        </button>
+                      </div>
+                    )}
+
+                    {(visibleSeatingPlan.warnings.length > 0 || hasRelationChangesAfterSeatingSave) && (
+                      <div className="tutorial-seating-warning">
+                        <AlertTriangle size={18} />
+                        <div>
+                          <strong>Avisos de la disposició</strong>
+                          {hasRelationChangesAfterSeatingSave && (
+                            <p>Les relacions han canviat des de l’última disposició guardada. Revisa-la o genera’n una de nova.</p>
+                          )}
+                          {visibleSeatingPlan.warnings.slice(0, 3).map((warning) => (
+                            <p key={warning}>{warning}</p>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+
+                    <button disabled={Boolean(selectedSeatingPlan)} onClick={resetSeatingManualChanges} type="button">
                       <RotateCcw aria-hidden="true" size={16} />
                       Netejar canvis manuals
                     </button>
@@ -12138,539 +12108,173 @@ export function TutoringView() {
                 )}
 
                 {seatingWorkspacePanel === 'versions' && (
-                  <div className="tutorial-seating-versions-compact">
-                    {classTutorialSeatingPlans.length > 0 ? (
-                      classTutorialSeatingPlans.map((plan) => (
-                        <article key={`compact_${plan.id}`}>
+                  <>
+                    <details className="seating-active-versions">
+                      <summary>Disposicions actives del grup sencer i dels mitjos grups</summary>
+                      <section className="tutorial-active-seating" aria-label="Disposicions actives">
+                        {SEATING_SCOPES.map(scope => {
+                          const activePlan = activeSeatingSlots[scope.id]
+                          return <article key={scope.id} className={activePlan ? 'enabled' : ''}>
+                            <strong>{scope.label}</strong>
+                            <span>{activePlan ? activePlan.title : scope.id === 'all' ? 'Desa la primera disposició per activar-la' : 'Desactivada'}</span>
+                            <label>
+                              <span className="sr-only">Disposició activa · {scope.label}</span>
+                              <select disabled={activeSeatingSlotBusy || !classTutorialSeatingPlans.length} value={activePlan?.id || ''} onChange={async event => {
+                                const planId = event.target.value
+                                setActiveSeatingSlotBusy(true)
+                                setActiveSeatingSlotError('')
+                                try { await setActiveSeatingSlot(activeClassId, scope.id, planId) }
+                                catch (error) { setActiveSeatingSlotError(error.message) }
+                                finally { setActiveSeatingSlotBusy(false) }
+                              }}>
+                                {scope.id !== 'all' && <option value="">Desactivada</option>}
+                                {scope.id === 'all' && !activePlan && <option value="">Sense disposició desada</option>}
+                                {classTutorialSeatingPlans.map(plan => <option key={plan.id} value={plan.id}>{plan.title || 'Disposició guardada'}</option>)}
+                              </select>
+                            </label>
+                            {activePlan && <button type="button" onClick={() => previewSeatingVersion(activePlan)}>Veure disposició</button>}
+                            {scope.id === 'all' && <small>Sempre activa</small>}
+                          </article>
+                        })}
+                      </section>
+
+                    </details>
+                    {activeSeatingSlotError && <p role="alert">{activeSeatingSlotError}</p>}
+                    <section className="tutorial-seating-history">
+                      <header>
+                        <div>
+                          <History aria-hidden="true" size={18} />
                           <div>
-                            <strong>{plan.title || 'Disposició guardada'}</strong>
-                            <small>{plan.isActive ? 'Activa · ' : ''}{plan.qualitySnapshot?.score ?? '—'}/100</small>
+                            <strong>Historial de disposicions</strong>
+                            <span>{classTutorialSeatingPlans.length} versió/ns guardada/es</span>
                           </div>
-                          <button onClick={() => handleLoadTutorialSeatingPlan(plan)} type="button">
-                            Modificar versió
+                        </div>
+                        {selectedSeatingPlan && (
+                          <button className="secondary-action compact" onClick={() => setSelectedSeatingPlanId('')} type="button">
+                            Tornar a proposta actual
                           </button>
-                          <button onClick={() => handleDuplicateTutorialSeatingPlan(plan)} type="button">
-                            Crear nova versió
+                        )}
+                      </header>
+
+                      {comparisonSeatingPlan && comparisonSeatingPlanAnalysis && (
+                        <div className="tutorial-seating-history-comparison">
+                          <div>
+                            <span>Proposta actual</span>
+                            <strong>{generatedSeatingPlanAnalysis.score}/100</strong>
+                            <small>{generatedSeatingPlanAnalysis.quality.label}</small>
+                          </div>
+                          <BarChart3 aria-hidden="true" size={19} />
+                          <div>
+                            <span>{comparisonSeatingPlan.title}</span>
+                            <strong>{comparisonSeatingPlanAnalysis.score}/100</strong>
+                            <small>{comparisonSeatingPlanAnalysis.quality.label}</small>
+                          </div>
+                          <p>
+                            {generatedSeatingPlanAnalysis.score === comparisonSeatingPlanAnalysis.score
+                              ? 'Tenen la mateixa puntuació global.'
+                              : generatedSeatingPlanAnalysis.score > comparisonSeatingPlanAnalysis.score
+                                ? `La proposta actual millora ${generatedSeatingPlanAnalysis.score - comparisonSeatingPlanAnalysis.score} punts.`
+                                : `La versió guardada supera l’actual en ${comparisonSeatingPlanAnalysis.score - generatedSeatingPlanAnalysis.score} punts.`}
+                          </p>
+                          <button onClick={() => setComparisonSeatingPlanId('')} title="Tancar comparació" type="button">
+                            <X aria-hidden="true" size={15} />
                           </button>
-                        </article>
-                      ))
-                    ) : (
-                      <p>Encara no hi ha cap versió guardada.</p>
-                    )}
-                  </div>
+                        </div>
+                      )}
+
+                      {classTutorialSeatingPlans.length > 0 ? (
+                        <div className="tutorial-seating-history-list">
+                          {classTutorialSeatingPlans.map((plan) => (
+                            <article
+                              className={`${plan.isActive ? 'active' : ''} ${
+                                selectedSeatingPlanId === plan.id ? 'previewing' : ''
+                              }`}
+                              key={plan.id}
+                            >
+                              <div className="tutorial-seating-history-copy">
+                                <div>
+                                  <strong>{plan.title || 'Disposició guardada'}</strong>
+                                  {SEATING_SCOPES.filter(scope => activeSeatingSlots[scope.id]?.id === plan.id).map(scope => <span key={scope.id} className="active-badge">{scope.label} · activa</span>)}
+                                </div>
+                                <small>
+                                  {formatShortDate((plan.createdAt || plan.updatedAt)?.slice(0, 10))} ·{' '}
+                                  {plan.seats?.length || 0} alumnes
+                                  {plan.qualitySnapshot?.score !== undefined
+                                    ? ` · ${plan.qualitySnapshot.score}/100`
+                                    : ''}
+                                </small>
+                                {plan.observation && <p>{plan.observation}</p>}
+                              </div>
+                              <div className="tutorial-seating-history-actions">
+                                <button
+                                  aria-label={`Veure ${plan.title || 'disposició guardada'}`}
+                                  onClick={() => previewSeatingVersion(plan)}
+                                  title="Veure versió"
+                                  type="button"
+                                >
+                                  <Eye aria-hidden="true" size={15} />
+                                </button>
+                                <button
+                                  aria-label={`Carregar ${plan.title || 'disposició guardada'} per editar`}
+                                  onClick={() => editSeatingVersion(plan)}
+                                  title="Modificar versió existent"
+                                  type="button"
+                                >
+                                  <History aria-hidden="true" size={15} />
+                                </button>
+                                <button
+                                  aria-label={`Duplicar ${plan.title || 'disposició guardada'}`}
+                                  onClick={() => handleDuplicateTutorialSeatingPlan(plan)}
+                                  title="Crear nova versió"
+                                  type="button"
+                                >
+                                  <Clipboard aria-hidden="true" size={15} />
+                                </button>
+                                <button
+                                  aria-label={`Comparar ${plan.title || 'disposició guardada'} amb la proposta actual`}
+                                  aria-pressed={comparisonSeatingPlanId === plan.id}
+                                  className={comparisonSeatingPlanId === plan.id ? 'active' : ''}
+                                  onClick={() => setComparisonSeatingPlanId(plan.id)}
+                                  title="Comparar amb la proposta actual"
+                                  type="button"
+                                >
+                                  <BarChart3 aria-hidden="true" size={15} /> Comparar
+                                </button>
+                                <button
+                                  aria-label={
+                                    plan.isActive
+                                      ? `${plan.title || 'Disposició guardada'} és activa`
+                                      : `Marcar ${plan.title || 'disposició guardada'} com a activa per al grup sencer`
+                                  }
+                                  className={plan.isActive ? 'active-plan' : ''}
+                                  disabled={Boolean(plan.isActive)}
+                                  onClick={() => handleSetActiveTutorialSeatingPlan(plan)}
+                                  title={plan.isActive ? 'Activa · grup sencer' : 'Activar per al grup sencer'}
+                                  type="button"
+                                >
+                                  <CheckCircle2 aria-hidden="true" size={15} />
+                                </button>
+                                <button
+                                  aria-label={`Eliminar ${plan.title || 'disposició guardada'}`}
+                                  className="danger"
+                                  onClick={() => handleDeleteTutorialSeatingPlan(plan)}
+                                  title="Eliminar versió"
+                                  type="button"
+                                >
+                                  <Trash2 aria-hidden="true" size={15} />
+                                </button>
+                              </div>
+                            </article>
+                          ))}
+                        </div>
+                      ) : (
+                        <p className="empty">Encara no hi ha cap versió guardada per a aquesta classe.</p>
+                      )}
+                    </section>
+
+                  </>
                 )}
               </aside>
-            )}
-
-            <div className="tutorial-seating-matrix-help compact">
-              <article className="tutorial-seating-capacity">
-                <strong>Capacitat activa</strong>
-                <div>
-                  <span>
-                    {seatingCapacity}/{classStudents.length} llocs
-                  </span>
-                </div>
-              </article>
-              <article>
-                <strong>Matriu 9 x 5</strong>
-                <p>Clica espais buits per crear o eliminar taules.</p>
-              </article>
-              <article>
-                <strong>Moure alumnes</strong>
-                <p>Arrossega per intercanviar. El candau fixa el lloc.</p>
-              </article>
-            </div>
-
-            <div className="tutorial-seating-version-presets">
-              {['inici de curs', '2n trimestre', 'grups laboratori', 'disposició d’examen'].map((preset) => (
-                <button
-                  className={seatingPlanName === preset ? 'active' : ''}
-                  key={preset}
-                  onClick={() => setSeatingPlanName(preset)}
-                  type="button"
-                >
-                  {preset}
-                </button>
-              ))}
-            </div>
-
-            <div className="tutorial-seating-save-details">
-              <label>
-                Observació de la versió
-                <textarea
-                  onChange={(event) => setSeatingPlanObservation(event.target.value)}
-                  placeholder="Ex: després del canvi de trimestre; prioritzar calma i seguiment."
-                  rows={2}
-                  value={seatingPlanObservation}
-                />
-              </label>
-              <label className="tutorial-seating-active-toggle">
-                <input
-                  checked={seatingSaveAsActive}
-                  onChange={(event) => setSeatingSaveAsActive(event.target.checked)}
-                  type="checkbox"
-                />
-                <span>
-                  <strong>Activar per al grup sencer</strong>
-                  <small>Serà la versió de referència actual de la classe.</small>
-                </span>
-              </label>
-              {loadedSeatingPlan && (
-                <p>
-                  <History aria-hidden="true" size={15} />
-                  {seatingSaveMode === 'update' ? 'Modificant la versió' : 'Creant una nova versió a partir de'} <strong>{loadedSeatingPlan.title}</strong>.
-                </p>
-              )}
-            </div>
-
-            <div className="tutorial-seating-restriction-bar">
-              <div>
-                <SlidersHorizontal aria-hidden="true" size={17} />
-                <span>
-                  <strong>{seatingRestrictionCount}</strong> restriccions actives
-                </span>
-              </div>
-              <button
-                className={seatingBlockSeatMode ? 'active' : ''}
-                disabled={Boolean(selectedSeatingPlan)}
-                onClick={() => {
-                  setSeatingBlockSeatMode((current) => !current)
-                  setSeatingMoveStudentId('')
-                }}
-                type="button"
-              >
-                <Ban aria-hidden="true" size={15} />
-                {seatingBlockSeatMode ? 'Cancel·lar bloqueig' : 'Bloquejar seient'}
-              </button>
-              {seatingBlockSeatMode && <p>Selecciona una taula lliure per bloquejar-la o desbloquejar-la.</p>}
-            </div>
-
-            <section className="tutorial-seating-iteration-panel">
-              <header>
-                <div>
-                  <RefreshCw aria-hidden="true" size={18} />
-                  <div>
-                    <strong>Iteració intel·ligent</strong>
-                    <span>Ajusta la proposta sense començar de zero.</span>
-                  </div>
-                </div>
-                <label>
-                  Objectiu
-                  <select
-                    disabled={Boolean(selectedSeatingPlan)}
-                    onChange={(event) => {
-                      setSeatingIterationObjective(event.target.value)
-                      setSeatingIterationMessage('')
-                    }}
-                    value={seatingIterationObjective}
-                  >
-                    {SEATING_ITERATION_OBJECTIVES.map((objective) => (
-                      <option key={objective.id} value={objective.id}>
-                        {objective.label}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-              </header>
-
-              <p>
-                {SEATING_ITERATION_OBJECTIVES.find((objective) => objective.id === seatingIterationObjective)?.description}
-              </p>
-
-              <div className="tutorial-seating-iteration-actions">
-                <button
-                  disabled={Boolean(selectedSeatingPlan)}
-                  onClick={handleGenerateSeatingAlternative}
-                  type="button"
-                >
-                  <Shuffle aria-hidden="true" size={16} />
-                  <span>
-                    <strong>Generar alternativa</strong>
-                    <small>Manté els alumnes fixats.</small>
-                  </span>
-                </button>
-                <button
-                  className="primary"
-                  disabled={Boolean(selectedSeatingPlan)}
-                  onClick={handleImproveSeatingPlan}
-                  type="button"
-                >
-                  <TrendingUp aria-hidden="true" size={16} />
-                  <span>
-                    <strong>Millorar proposta</strong>
-                    <small>Tria la millor de 16 opcions.</small>
-                  </span>
-                </button>
-                <div className="tutorial-seating-zone-iteration">
-                  <select
-                    aria-label="Zona que es vol recalcular"
-                    disabled={Boolean(selectedSeatingPlan)}
-                    onChange={(event) => setSeatingIterationZone(event.target.value)}
-                    value={seatingIterationZone}
-                  >
-                    {SEATING_ZONE_OPTIONS.map((zone) => (
-                      <option key={zone.id} value={zone.id}>
-                        {zone.label}
-                      </option>
-                    ))}
-                  </select>
-                  <button
-                    disabled={Boolean(selectedSeatingPlan)}
-                    onClick={handleRecalculateSeatingZone}
-                    type="button"
-                  >
-                    <RefreshCw aria-hidden="true" size={15} />
-                    Recalcular zona
-                  </button>
-                </div>
-              </div>
-
-              <div className="tutorial-seating-kept-students">
-                <strong>{seatingLockedStudentIds.length} alumne/s es mantindran igual</strong>
-                {seatingLockedStudentIds.length > 0 ? (
-                  <div>
-                    {seatingLockedStudentIds.map((studentId) => (
-                      <span key={studentId}>
-                        {getSeatingShortName(classStudents.find((student) => student.id === studentId)?.name)}
-                      </span>
-                    ))}
-                  </div>
-                ) : (
-                  <p>Fixa alumnes amb el candau de la seva targeta o del panell lateral.</p>
-                )}
-              </div>
-
-              {seatingIterationMessage && (
-                <div className="tutorial-seating-iteration-result">
-                  <CheckCircle2 aria-hidden="true" size={16} />
-                  <span>{seatingIterationMessage}</span>
-                  <button
-                    aria-label="Tancar resultat de la iteració"
-                    onClick={() => setSeatingIterationMessage('')}
-                    type="button"
-                  >
-                    <X aria-hidden="true" size={14} />
-                  </button>
-                </div>
-              )}
-            </section>
-
-            <section className={`tutorial-seating-quality-panel ${seatingPlanAnalysis.quality.tone}`}>
-              <div className="tutorial-seating-quality-score">
-                <span>Qualitat global</span>
-                <strong>
-                  {seatingPlanAnalysis.score}
-                  <small>/100</small>
-                </strong>
-                <em>{seatingPlanAnalysis.quality.label}</em>
-              </div>
-
-              <div className="tutorial-seating-quality-summary">
-                <div>
-                  <strong>Lectura de la proposta</strong>
-                  <p>{seatingPlanAnalysis.summary}</p>
-                </div>
-                {seatingPlanAnalysis.strengths.length > 0 && (
-                  <ul>
-                    {seatingPlanAnalysis.strengths.map((strength) => (
-                      <li key={strength}>
-                        <CheckCircle2 aria-hidden="true" size={15} />
-                        {strength}
-                      </li>
-                    ))}
-                  </ul>
-                )}
-              </div>
-
-              <div className="tutorial-seating-quality-conflicts">
-                <header>
-                  <strong>Conflictes detectats</strong>
-                  <span>{seatingPlanAnalysis.conflicts.length}</span>
-                </header>
-                {seatingPlanAnalysis.conflicts.length > 0 ? (
-                  <div>
-                    {seatingPlanAnalysis.conflicts.slice(0, 3).map((conflict, index) => (
-                      <article className={conflict.severity} key={`${conflict.title}_${conflict.text}_${index}`}>
-                        <AlertTriangle aria-hidden="true" size={14} />
-                        <p>
-                          <strong>{conflict.title}</strong>
-                          <span>{conflict.text}</span>
-                        </p>
-                      </article>
-                    ))}
-                  </div>
-                ) : (
-                  <p className="empty">
-                    <CheckCircle2 aria-hidden="true" size={15} />
-                    Cap conflicte rellevant.
-                  </p>
-                )}
-              </div>
-            </section>
-
-            {seatingQualityComparison && (
-              <div
-                className={`tutorial-seating-quality-comparison ${
-                  seatingQualityComparison.scoreDelta > 0
-                    ? 'improved'
-                    : seatingQualityComparison.scoreDelta < 0
-                      ? 'worsened'
-                      : 'stable'
-                }`}
-              >
-                {seatingQualityComparison.scoreDelta > 0 ? (
-                  <TrendingUp aria-hidden="true" size={19} />
-                ) : seatingQualityComparison.scoreDelta < 0 ? (
-                  <TrendingDown aria-hidden="true" size={19} />
-                ) : (
-                  <BarChart3 aria-hidden="true" size={19} />
-                )}
-                <div>
-                  <strong>
-                    {seatingQualityComparison.scoreDelta > 0
-                      ? `El canvi millora ${seatingQualityComparison.scoreDelta} punts`
-                      : seatingQualityComparison.scoreDelta < 0
-                        ? `El canvi empitjora ${Math.abs(seatingQualityComparison.scoreDelta)} punts`
-                        : 'El canvi manté la mateixa puntuació'}
-                  </strong>
-                  <p>
-                    {seatingQualityBaseline.reason}: {seatingQualityBaseline.score}/100 ({seatingQualityBaseline.label}).
-                    Ara: {seatingPlanAnalysis.score}/100 ({seatingPlanAnalysis.quality.label}).
-                    {seatingQualityComparison.conflictDelta !== 0
-                      ? ` ${
-                          seatingQualityComparison.conflictDelta > 0
-                            ? `S’han afegit ${seatingQualityComparison.conflictDelta} conflicte/s.`
-                            : `S’han resolt ${Math.abs(seatingQualityComparison.conflictDelta)} conflicte/s.`
-                        }`
-                      : ' El nombre de conflictes no ha canviat.'}
-                  </p>
-                </div>
-                <button onClick={() => setSeatingQualityBaseline(null)} type="button">
-                  <X aria-hidden="true" size={15} />
-                  <span className="sr-only">Tancar comparació</span>
-                </button>
-              </div>
-            )}
-
-            {(generatedSeatingPlan.warnings.length > 0 || hasRelationChangesAfterSeatingSave) && (
-              <div className="tutorial-seating-warning">
-                <AlertTriangle size={18} />
-                <div>
-                  <strong>No es poden respectar tots els criteris amb aquesta matriu.</strong>
-                  {hasRelationChangesAfterSeatingSave && (
-                    <p>Les relacions han canviat des de l’última disposició guardada. Revisa-la o genera’n una de nova.</p>
-                  )}
-                  {generatedSeatingPlan.warnings.slice(0, 3).map((warning) => (
-                    <p key={warning}>{warning}</p>
-                  ))}
-                </div>
-              </div>
-            )}
-
-            {seatingReviewRows.length > 0 && !selectedSeatingPlan && (
-              <div className="tutorial-seating-review-summary">
-                <strong>{seatingReviewRows.length} alumne/s marcats per revisar</strong>
-                <p>
-                  En clicar “Generar proposta”, el programa intentarà recol·locar sobretot aquests alumnes,
-                  respectant els llocs bloquejats i els criteris de relacions, mig grup i ajuda acadèmica.
-                </p>
-                <div>
-                  {seatingReviewRows.map((placement) => (
-                    <span key={placement.studentId}>{getSeatingShortName(placement.student.student.name)}</span>
-                  ))}
-                </div>
-              </div>
-            )}
-
-            <div className="tutorial-seating-insight-grid">
-              <article>
-                <strong>Incompatibilitats a prop</strong>
-                <span>{seatingPlanAnalysis.adjacentAvoidPairs.length}</span>
-                <p>Alumnes amb rebuig o tensió que han quedat massa a prop.</p>
-              </article>
-              <article>
-                <strong>Suports clars</strong>
-                <span>
-                  {Math.max(
-                    0,
-                    seatingPlanAnalysis.vulnerablePlacements.length - seatingPlanAnalysis.vulnerableWithoutSupport.length,
-                  )}
-                  /{seatingPlanAnalysis.vulnerablePlacements.length}
-                </span>
-                <p>Perfils vulnerables que sí que tenen algun suport proper.</p>
-              </article>
-              <article>
-                <strong>Prioritaris davant</strong>
-                <span>
-                  {seatingPlanAnalysis.priorityInFront.length}/{seatingPlanAnalysis.priorityPlacements.length}
-                </span>
-                <p>Alumnes delicats situats en zones de seguiment més fàcil.</p>
-              </article>
-              <article>
-                <strong>Parelles de treball</strong>
-                <span>{seatingPlanAnalysis.adjacentWorkPairs.length}</span>
-                <p>Vincles de treball útils que han quedat a prop dins l’aula.</p>
-              </article>
-            </div>
-
-            {seatingPlanAnalysis.recommendations.length > 0 && (
-              <div className="tutorial-seating-recommendations">
-                <strong>Recomanacions automàtiques</strong>
-                <div>
-                  {seatingPlanAnalysis.recommendations.map((recommendation) => (
-                    <p key={recommendation}>{recommendation}</p>
-                  ))}
-                </div>
-              </div>
-            )}
-
-            <section className="tutorial-seating-history">
-              <header>
-                <div>
-                  <History aria-hidden="true" size={18} />
-                  <div>
-                    <strong>Historial de disposicions</strong>
-                    <span>{classTutorialSeatingPlans.length} versió/ns guardada/es</span>
-                  </div>
-                </div>
-                {selectedSeatingPlan && (
-                  <button className="secondary-action compact" onClick={() => setSelectedSeatingPlanId('')} type="button">
-                    Tornar a proposta actual
-                  </button>
-                )}
-              </header>
-
-              {comparisonSeatingPlan && comparisonSeatingPlanAnalysis && (
-                <div className="tutorial-seating-history-comparison">
-                  <div>
-                    <span>Proposta actual</span>
-                    <strong>{generatedSeatingPlanAnalysis.score}/100</strong>
-                    <small>{generatedSeatingPlanAnalysis.quality.label}</small>
-                  </div>
-                  <BarChart3 aria-hidden="true" size={19} />
-                  <div>
-                    <span>{comparisonSeatingPlan.title}</span>
-                    <strong>{comparisonSeatingPlanAnalysis.score}/100</strong>
-                    <small>{comparisonSeatingPlanAnalysis.quality.label}</small>
-                  </div>
-                  <p>
-                    {generatedSeatingPlanAnalysis.score === comparisonSeatingPlanAnalysis.score
-                      ? 'Tenen la mateixa puntuació global.'
-                      : generatedSeatingPlanAnalysis.score > comparisonSeatingPlanAnalysis.score
-                        ? `La proposta actual millora ${generatedSeatingPlanAnalysis.score - comparisonSeatingPlanAnalysis.score} punts.`
-                        : `La versió guardada supera l’actual en ${comparisonSeatingPlanAnalysis.score - generatedSeatingPlanAnalysis.score} punts.`}
-                  </p>
-                  <button onClick={() => setComparisonSeatingPlanId('')} title="Tancar comparació" type="button">
-                    <X aria-hidden="true" size={15} />
-                  </button>
-                </div>
-              )}
-
-              {classTutorialSeatingPlans.length > 0 ? (
-                <div className="tutorial-seating-history-list">
-                  {classTutorialSeatingPlans.map((plan) => (
-                    <article
-                      className={`${plan.isActive ? 'active' : ''} ${
-                        selectedSeatingPlanId === plan.id ? 'previewing' : ''
-                      }`}
-                      key={plan.id}
-                    >
-                      <div className="tutorial-seating-history-copy">
-                        <div>
-                          <strong>{plan.title || 'Disposició guardada'}</strong>
-                          {SEATING_SCOPES.filter(scope => activeSeatingSlots[scope.id]?.id === plan.id).map(scope => <span key={scope.id} className="active-badge">{scope.label} · activa</span>)}
-                        </div>
-                        <small>
-                          {formatShortDate((plan.createdAt || plan.updatedAt)?.slice(0, 10))} ·{' '}
-                          {plan.seats?.length || 0} alumnes
-                          {plan.qualitySnapshot?.score !== undefined
-                            ? ` · ${plan.qualitySnapshot.score}/100`
-                            : ''}
-                        </small>
-                        {plan.observation && <p>{plan.observation}</p>}
-                      </div>
-                      <div className="tutorial-seating-history-actions">
-                        <button
-                          aria-label={`Veure ${plan.title || 'disposició guardada'}`}
-                          onClick={() => setSelectedSeatingPlanId(plan.id)}
-                          title="Veure versió"
-                          type="button"
-                        >
-                          <Eye aria-hidden="true" size={15} />
-                        </button>
-                        <button
-                          aria-label={`Carregar ${plan.title || 'disposició guardada'} per editar`}
-                          onClick={() => handleLoadTutorialSeatingPlan(plan)}
-                          title="Modificar versió existent"
-                          type="button"
-                        >
-                          <History aria-hidden="true" size={15} />
-                        </button>
-                        <button
-                          aria-label={`Duplicar ${plan.title || 'disposició guardada'}`}
-                          onClick={() => handleDuplicateTutorialSeatingPlan(plan)}
-                          title="Crear nova versió"
-                          type="button"
-                        >
-                          <Clipboard aria-hidden="true" size={15} />
-                        </button>
-                        <button
-                          aria-label={`Comparar ${plan.title || 'disposició guardada'} amb la proposta actual`}
-                          className={comparisonSeatingPlanId === plan.id ? 'active' : ''}
-                          onClick={() => setComparisonSeatingPlanId(plan.id)}
-                          title="Comparar amb la proposta actual"
-                          type="button"
-                        >
-                          <BarChart3 aria-hidden="true" size={15} />
-                        </button>
-                        <button
-                          aria-label={
-                            plan.isActive
-                              ? `${plan.title || 'Disposició guardada'} és activa`
-                              : `Marcar ${plan.title || 'disposició guardada'} com a activa per al grup sencer`
-                          }
-                          className={plan.isActive ? 'active-plan' : ''}
-                          disabled={Boolean(plan.isActive)}
-                          onClick={() => handleSetActiveTutorialSeatingPlan(plan)}
-                          title={plan.isActive ? 'Activa · grup sencer' : 'Activar per al grup sencer'}
-                          type="button"
-                        >
-                          <CheckCircle2 aria-hidden="true" size={15} />
-                        </button>
-                        <button
-                          aria-label={`Eliminar ${plan.title || 'disposició guardada'}`}
-                          className="danger"
-                          onClick={() => handleDeleteTutorialSeatingPlan(plan)}
-                          title="Eliminar versió"
-                          type="button"
-                        >
-                          <Trash2 aria-hidden="true" size={15} />
-                        </button>
-                      </div>
-                    </article>
-                  ))}
-                </div>
-              ) : (
-                <p className="empty">Encara no hi ha cap versió guardada per a aquesta classe.</p>
-              )}
-            </section>
-
-            {generatedSeatingPlan.unplacedProfiles.length > 0 && !selectedSeatingPlan && (
-              <div className="tutorial-seating-pending-list">
-                <strong>Alumnes pendents de col·locar</strong>
-                <div>
-                  {generatedSeatingPlan.unplacedProfiles.map((profile) => (
-                    <button
-                      draggable
-                      key={profile.student.id}
-                      onDragStart={(event) => handleSeatingPendingDragStart(event, profile.student.id)}
-                      type="button"
-                    >
-                      {getSeatingShortName(profile.student.name)}
-                    </button>
-                  ))}
-                </div>
-              </div>
             )}
 
             <div
@@ -12678,15 +12282,19 @@ export function TutoringView() {
                 seatingShowStudentPhotos ? 'show-photos' : 'hide-photos'
               }`}
             >
-              <div className="tutorial-seating-classroom">
+              <div className="tutorial-seating-classroom" style={{ '--seating-columns': visibleSeatingPlan.columns }}>
+                  <div className="seating-map-controls">
+                    <span>{visibleSeatingPlan.placements.length} de {classStudents.length} alumnes amb seient</span>
+                    <button type="button" aria-pressed={seatingShowStudentPhotos} onClick={() => setSeatingShowStudentPhotos((current) => !current)}>
+                      <Image aria-hidden="true" size={16} /> Fotos
+                    </button>
+                    <button type="button" onClick={() => downloadTutorialSeatingJpeg(visibleSeatingPlan, activeClass?.name)}>
+                      <FileDown aria-hidden="true" size={16} /> Descarregar JPG
+                    </button>
+                  </div>
                 <div className={`tutorial-seating-classroom-front teacher-${visibleSeatingPlan.layout.teacherDeskSide}`}>
                   <span>Pissarra</span>
                   <strong className="tutorial-seating-teacher-desk">Taula docent</strong>
-                  <img
-                    alt=""
-                    className="tutorial-seating-classroom-plant"
-                    src={`${import.meta.env.BASE_URL}assets/classroom-plant-top-view.png`}
-                  />
                 </div>
                 <div
                   className={`tutorial-seating-board-grid ${seatingMoveStudentId ? 'move-mode' : ''} ${
@@ -12694,7 +12302,7 @@ export function TutoringView() {
                   } ${seatingHalfGroupAssignmentMode ? 'half-group-assignment-mode' : ''}`}
                   style={{
                     '--seating-columns': visibleSeatingPlan.columns,
-                    gridTemplateColumns: `repeat(${visibleSeatingPlan.columns}, minmax(118px, 1fr))`,
+                    gridTemplateColumns: `repeat(${visibleSeatingPlan.columns}, minmax(0, 1fr))`,
                   }}
                 >
                   {visibleSeatingPlan.seats.map((seat) => {
@@ -12714,6 +12322,8 @@ export function TutoringView() {
                   return (
                     <div
                       aria-pressed={isSelected}
+                      data-free-seat={Boolean(seat.enabled && !isBlocked && !placement)}
+                      data-placement-target={Boolean(seat.enabled && !isBlocked && !isLocked)}
                       className={`tutorial-seat-card ${seat.enabled ? 'active-table' : 'disabled'} ${
                         placement?.isStar ? 'star' : ''
                       } ${placement?.isConflict ? 'conflict' : ''} ${
@@ -12758,6 +12368,7 @@ export function TutoringView() {
                               : 'Clica per crear una taula.'
                       }
                     >
+                      <span className="sr-only">Fila {seat.y + 1}, columna {seat.x + 1}.</span>
                       {seat.x === 0 && <span className="tutorial-seat-row-label">{seat.y + 1}</span>}
                       {seat.enabled && visibleHalfGroup && (
                         <span
@@ -12812,46 +12423,8 @@ export function TutoringView() {
                               </span>
                             ) : null}
                           </div>
-                          {!selectedSeatingPlan && (
-                            <div className="tutorial-seat-actions">
-                              <button
-                                aria-label={isLocked ? 'Desfixar aquest lloc' : 'Fixar aquest alumne en aquest lloc'}
-                                className={`tutorial-seat-lock-button ${isLocked ? 'active' : ''}`}
-                                onClick={(event) => {
-                                  event.stopPropagation()
-                                  setSelectedSeatingStudentId(placement.studentId)
-                                  toggleSeatingLockedStudent(placement)
-                                }}
-                                title={isLocked ? 'Desfixar aquest lloc' : 'Fixar aquest alumne en aquest lloc'}
-                                type="button"
-                              >
-                                <Lock aria-hidden="true" size={13} />
-                              </button>
-                              <button
-                                aria-label={
-                                  seatingProblemSeats[placement.studentId]
-                                    ? `Deixar de revisar el lloc de ${getSeatingShortName(placement.student.student.name)}`
-                                    : `Revisar el lloc de ${getSeatingShortName(placement.student.student.name)}`
-                                }
-                                className={`tutorial-seat-problem-button ${
-                                  seatingProblemSeats[placement.studentId] ? 'active' : ''
-                                }`}
-                                onClick={(event) => {
-                                  event.stopPropagation()
-                                  setSelectedSeatingStudentId(placement.studentId)
-                                  toggleSeatingProblemSeat(placement)
-                                }}
-                                title={
-                                  seatingProblemSeats[placement.studentId]
-                                    ? 'Deixar de revisar aquest lloc'
-                                    : 'Marcar aquest lloc per revisar'
-                                }
-                                type="button"
-                              >
-                                <Eye aria-hidden="true" size={13} />
-                              </button>
-                            </div>
-                          )}
+                          {isLocked && <span className="seating-place-mark" title="Lloc fixat"><Lock aria-hidden="true" size={15} /><span className="sr-only">Lloc fixat</span></span>}
+                          {seatingProblemSeats[placement.studentId] && <span className="seating-place-mark review" title="Lloc per revisar"><Eye aria-hidden="true" size={15} /><span className="sr-only">Lloc per revisar</span></span>}
                         </>
                       ) : (
                         <span className="empty">{isManualEmpty ? 'Buida' : 'Taula lliure'}</span>
@@ -12860,8 +12433,9 @@ export function TutoringView() {
                   )
                   })}
                 </div>
-                <footer className="tutorial-seating-legend">
-                  <strong>Llegenda</strong>
+                <details className="seating-map-legend">
+                  <summary>Llegenda del plànol</summary>
+                  <div className="tutorial-seating-legend">
                   <span><i className="group-a">A</i> Grup A</span>
                   <span><i className="group-b">B</i> Grup B</span>
                   <span><Star aria-hidden="true" size={16} /> Alumne estrella</span>
@@ -12869,7 +12443,8 @@ export function TutoringView() {
                   <span><HeartHandshake aria-hidden="true" size={16} /> Necessita suport</span>
                   <span><Lock aria-hidden="true" size={16} /> Lloc fixat</span>
                   <span><Eye aria-hidden="true" size={16} /> Lloc per revisar</span>
-                </footer>
+                  </div>
+                </details>
               </div>
 
               {selectedSeatingProfile && (
@@ -12913,82 +12488,140 @@ export function TutoringView() {
                     </div>
                   </div>
 
-                  <div className="tutorial-seating-profile-metrics">
-                    <div>
-                      <span>Rendiment</span>
-                      <strong>{formatAverageGrade(selectedSeatingProfile.tutorialProfile.averageScore)}</strong>
-                      <small>{selectedSeatingProfile.academicSourceLabel}</small>
+                  {!selectedSeatingPlan ? (
+                    <div className="tutorial-seating-panel-actions">
+                      <button
+                        className={seatingMoveStudentId === selectedSeatingStudentId ? 'active' : ''}
+                        disabled={selectedSeatingIsLocked}
+                        onClick={(event) => startSeatingMove(selectedSeatingStudentId, event.currentTarget)}
+                        type="button"
+                      >
+                        <Move aria-hidden="true" size={16} />
+                        {selectedSeatingPlacement ? 'Moure alumne' : 'Triar un lloc'}
+                      </button>
+                      <button
+                        className={selectedSeatingIsLocked ? 'active' : ''}
+                        disabled={!selectedSeatingPlacement}
+                        onClick={() => toggleSeatingLockedStudent(selectedSeatingPlacement)}
+                        type="button"
+                      >
+                        <Lock aria-hidden="true" size={16} />
+                        {selectedSeatingIsLocked ? 'Desfixar lloc' : 'Fixar lloc'}
+                      </button>
+                      <button
+                        className={selectedSeatingNeedsReview ? 'review-active' : ''}
+                        disabled={!selectedSeatingPlacement}
+                        onClick={() => toggleSeatingProblemSeat(selectedSeatingPlacement)}
+                        type="button"
+                      >
+                        <Eye aria-hidden="true" size={16} />
+                        {selectedSeatingNeedsReview ? 'Revisió marcada' : 'Marcar per revisar'}
+                      </button>
+                      <button
+                        disabled={!selectedSeatingPlacement}
+                        onClick={handleRegenerateWithSelectedStudentLocked}
+                        type="button"
+                      >
+                        <Shuffle aria-hidden="true" size={16} />
+                        Regenerar mantenint-lo
+                      </button>
+                      <button
+                        className="danger"
+                        disabled={!selectedSeatingPlacement || selectedSeatingIsLocked}
+                        onClick={handleUnseatSelectedStudent}
+                        type="button"
+                      >
+                        <UserX aria-hidden="true" size={16} />
+                        Deixar pendent
+                      </button>
                     </div>
-                    <div>
-                      <span>Prioritat</span>
-                      <strong className={`priority-${selectedSeatingPriorityMeta.tone}`}>
-                        {selectedSeatingPriorityMeta.label}
-                      </strong>
-                    </div>
-                    <div>
-                      <span>Sociometria</span>
-                      <strong>{selectedSeatingProfile.sociometricCategory}</strong>
-                    </div>
-                    <div>
-                      <span>Seguiment</span>
-                      <strong>{selectedSeatingProfile.recordSeverity || 0}</strong>
-                    </div>
-                  </div>
-
-                  <p className="tutorial-seating-priority-explanation">
-                    <strong>Què vol dir la prioritat {selectedSeatingPriorityMeta.label.toLocaleLowerCase('ca')}?</strong>
-                    <span>{selectedSeatingPriorityMeta.description}</span>
-                  </p>
-
-                  <section>
-                    <strong>Per què és aquí</strong>
-                    <ul>
-                      {selectedSeatingContext.reasons.map((reason) => (
-                        <li key={reason}>{reason}</li>
-                      ))}
-                    </ul>
-                  </section>
-
-                  {selectedSeatingContext.alerts.length > 0 && (
-                    <section className="risk">
-                      <strong>Cal revisar</strong>
-                      <ul>
-                        {selectedSeatingContext.alerts.map((alert) => (
-                          <li key={alert}>{alert}</li>
-                        ))}
-                      </ul>
-                    </section>
+                  ) : (
+                    <p className="tutorial-seating-readonly-note">
+                      Estàs consultant una disposició guardada. Prem «Modificar versió» per editar-la.
+                    </p>
                   )}
-
-                  {selectedSeatingContext.nearby.length > 0 && (
-                    <section>
-                      <strong>Alumnes propers</strong>
-                      <div className="tutorial-seating-nearby-list">
-                        {selectedSeatingContext.nearby.map((item) => {
-                          const relationLabel = item.pair.hasAvoid
-                            ? 'Evitar'
-                            : item.pair.workInfluence > 0
-                              ? 'Treball'
-                              : item.pair.socialInfluence > 0
-                                ? 'Social'
-                                : item.pair.supportiveInfluence > 0
-                                  ? 'Suport'
-                                  : 'Proximitat'
-                          return (
-                            <div key={item.placement.studentId}>
-                              <span>{getSeatingShortName(item.placement.student.student.name)}</span>
-                              <strong className={item.pair.hasAvoid ? 'risk' : ''}>
-                                {relationLabel} · {item.distance <= 1 ? 'al costat' : 'a prop'}
-                              </strong>
-                            </div>
-                          )
-                        })}
+                  <details className="seating-student-disclosure">
+                    <summary>Lectura del lloc i relacions properes</summary>
+                    <div>
+                      <div className="tutorial-seating-profile-metrics">
+                        <div>
+                          <span>Rendiment</span>
+                          <strong>{formatAverageGrade(selectedSeatingProfile.tutorialProfile.averageScore)}</strong>
+                          <small>{selectedSeatingProfile.academicSourceLabel}</small>
+                        </div>
+                        <div>
+                          <span>Prioritat</span>
+                          <strong className={`priority-${selectedSeatingPriorityMeta.tone}`}>
+                            {selectedSeatingPriorityMeta.label}
+                          </strong>
+                        </div>
+                        <div>
+                          <span>Sociometria</span>
+                          <strong>{selectedSeatingProfile.sociometricCategory}</strong>
+                        </div>
+                        <div>
+                          <span>Seguiment</span>
+                          <strong>{selectedSeatingProfile.recordSeverity || 0}</strong>
+                        </div>
                       </div>
-                    </section>
-                  )}
 
+                      <p className="tutorial-seating-priority-explanation">
+                        <strong>Què vol dir la prioritat {selectedSeatingPriorityMeta.label.toLocaleLowerCase('ca')}?</strong>
+                        <span>{selectedSeatingPriorityMeta.description}</span>
+                      </p>
+
+                      <section>
+                        <strong>Per què és aquí</strong>
+                        <ul>
+                          {selectedSeatingContext.reasons.map((reason) => (
+                            <li key={reason}>{reason}</li>
+                          ))}
+                        </ul>
+                      </section>
+
+                      {selectedSeatingContext.alerts.length > 0 && (
+                        <section className="risk">
+                          <strong>Cal revisar</strong>
+                          <ul>
+                            {selectedSeatingContext.alerts.map((alert) => (
+                              <li key={alert}>{alert}</li>
+                            ))}
+                          </ul>
+                        </section>
+                      )}
+
+                      {selectedSeatingContext.nearby.length > 0 && (
+                        <section>
+                          <strong>Alumnes propers</strong>
+                          <div className="tutorial-seating-nearby-list">
+                            {selectedSeatingContext.nearby.map((item) => {
+                              const relationLabel = item.pair.hasAvoid
+                                ? 'Evitar'
+                                : item.pair.workInfluence > 0
+                                  ? 'Treball'
+                                  : item.pair.socialInfluence > 0
+                                    ? 'Social'
+                                    : item.pair.supportiveInfluence > 0
+                                      ? 'Suport'
+                                      : 'Proximitat'
+                              return (
+                                <div key={item.placement.studentId}>
+                                  <span>{getSeatingShortName(item.placement.student.student.name)}</span>
+                                  <strong className={item.pair.hasAvoid ? 'risk' : ''}>
+                                    {relationLabel} · {item.distance <= 1 ? 'al costat' : 'a prop'}
+                                  </strong>
+                                </div>
+                              )
+                            })}
+                          </div>
+                        </section>
+                      )}
+                    </div>
+                  </details>
                   {!selectedSeatingPlan && (
-                    <section className="tutorial-seating-restrictions-panel">
+                    <details className="seating-student-disclosure" open={seatingWorkspacePanel === 'restrictions' || undefined}>
+                      <summary>Restriccions de proximitat i zona</summary>
+                      <section className="tutorial-seating-restrictions-panel">
                       <div className="tutorial-seating-restrictions-heading">
                         <strong>Restriccions pedagògiques</strong>
                         {(selectedNeverNearIds.length > 0 ||
@@ -13110,74 +12743,21 @@ export function TutoringView() {
                         )}
                         {selectedSeatingIsLocked && <span>Alumne fix</span>}
                       </div>
-                    </section>
-                  )}
-
-                  {seatingMoveStudentId === selectedSeatingStudentId && (
-                    <div className="tutorial-seating-move-notice">
-                      <Move aria-hidden="true" size={17} />
-                      <span>Tria una taula activa. Si està ocupada, intercanviarem els alumnes.</span>
-                    </div>
-                  )}
-
-                  {!selectedSeatingPlan ? (
-                    <div className="tutorial-seating-panel-actions">
-                      <button
-                        className={seatingMoveStudentId === selectedSeatingStudentId ? 'active' : ''}
-                        onClick={() =>
-                          setSeatingMoveStudentId((current) =>
-                            current === selectedSeatingStudentId ? '' : selectedSeatingStudentId,
-                          )
-                        }
-                        type="button"
-                      >
-                        <Move aria-hidden="true" size={16} />
-                        {selectedSeatingPlacement ? 'Moure alumne' : 'Triar un lloc'}
-                      </button>
-                      <button
-                        className={selectedSeatingIsLocked ? 'active' : ''}
-                        disabled={!selectedSeatingPlacement}
-                        onClick={() => toggleSeatingLockedStudent(selectedSeatingPlacement)}
-                        type="button"
-                      >
-                        <Lock aria-hidden="true" size={16} />
-                        {selectedSeatingIsLocked ? 'Desfixar lloc' : 'Fixar lloc'}
-                      </button>
-                      <button
-                        className={selectedSeatingNeedsReview ? 'review-active' : ''}
-                        disabled={!selectedSeatingPlacement}
-                        onClick={() => toggleSeatingProblemSeat(selectedSeatingPlacement)}
-                        type="button"
-                      >
-                        <Eye aria-hidden="true" size={16} />
-                        {selectedSeatingNeedsReview ? 'Revisió marcada' : 'Marcar per revisar'}
-                      </button>
-                      <button
-                        disabled={!selectedSeatingPlacement}
-                        onClick={handleRegenerateWithSelectedStudentLocked}
-                        type="button"
-                      >
-                        <Shuffle aria-hidden="true" size={16} />
-                        Regenerar mantenint-lo
-                      </button>
-                      <button
-                        className="danger"
-                        disabled={!selectedSeatingPlacement || selectedSeatingIsLocked}
-                        onClick={handleUnseatSelectedStudent}
-                        type="button"
-                      >
-                        <UserX aria-hidden="true" size={16} />
-                        Deixar pendent
-                      </button>
-                    </div>
-                  ) : (
-                    <p className="tutorial-seating-readonly-note">
-                      Estàs consultant una disposició guardada. Prem «Modificar versió» per editar-la.
-                    </p>
+                      </section>
+                    </details>
                   )}
                 </aside>
               )}
             </div>
+
+            <SeatingNextNotes
+              key={activeClassId}
+              editorState={seatingNotesEditor}
+              onEditorStateChange={setSeatingNotesEditor}
+              onSave={(text) => updateSeatingNextNotes(activeClassId, text)}
+              value={activeClass?.seatingNextNotes || ''}
+            />
+
           </section>
 
           <div className="tutorial-relationships-grid">
@@ -13348,7 +12928,16 @@ export function TutoringView() {
             </article>
 
             <article className="tutoring-card tutorial-student-relation-card">
-              <button onClick={() => setActiveRelationshipTool('groups')} type="button">
+              <button onClick={() => {
+                const group = visibleCooperativeGroups.find(item =>
+                  item.members.some(member => member.student.id === selectedRelationRow?.student.id))
+                resumeCooperativeClassRef.current = ''
+                setCooperativeWorkspacePanel('')
+                setCooperativeEditDraft(EMPTY_COOPERATIVE_EDIT_DRAFT)
+                setCooperativeRenameDraft(group?.name || '')
+                setActiveRelationshipTool('cooperative')
+                setSelectedCooperativeGroupId(group?.id || '')
+              }} type="button">
                 <UsersRound size={24} />
                 <strong>Grup cooperatiu</strong>
                 <span>

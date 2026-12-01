@@ -41,14 +41,16 @@ test('aplicar actualitza alumnes i classe en una sola persistència i Mode aula 
   const { readFile } = await import('node:fs/promises')
   const { getClassroomStudents } = await import('../src/domain/planning/classroom.js')
   const source = await readFile(new URL('../src/store/useAvaluaproStore.js', import.meta.url), 'utf8')
+  // These tests exercise persistence with an in-memory store. Undo history has its own suite.
+  const setWithEditHistory = (setState, _get, update) => setState(update)
   const body = source.split('  applyClassHalfGroups: async (classId, assignments, lockedIds = []) => {')[1].split('\n  updateStudent:')[0].replace(/},\s*$/, '')
   let state = {
     classes: [{ id: 'class', halfGroups: ['Anterior'] }, { id: 'other' }],
     students: [...students.map((student) => ({ ...student, classId: 'class', halfGroup: 'Grup A' })), { id: 'other', classId: 'other', halfGroup: 'Antic' }],
   }
   let writes = 0
-  const apply = new Function('set', 'get', 'persistCollections', `return async (classId, assignments, lockedIds = []) => {${body}}`)(
-    (update) => { state = { ...state, ...update(state) } }, () => state,
+  const apply = new Function('setWithEditHistory', 'set', 'get', 'persistCollections', `return async (classId, assignments, lockedIds = []) => {${body}}`)(
+    setWithEditHistory, (update) => { state = { ...state, ...update(state) } }, () => state,
     async (_set, _get, collections, options) => { writes += 1; assert.deepEqual(collections, ['classes', 'students']); assert.equal(options.throwOnError, true) },
   )
   const assignments = { 0: 'Grup A', 1: 'Grup B', 2: 'Grup B', 3: 'Grup A' }

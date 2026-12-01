@@ -3,6 +3,8 @@ import test from 'node:test'
 import { readFile } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import { createServer } from 'vite'
+import { createElement } from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
 import 'fake-indexeddb/auto'
 
 // El mòdul real es carrega amb IndexedDB fictici i connectors remots substituïts.
@@ -63,4 +65,17 @@ test('una classe inexistent rebutja el desament sense alterar dades', async () =
   const before = structuredClone(store.getState().classes)
   await assert.rejects(store.getState().updateSeatingNextNotes('synthetic-missing', 'Nota'), /No s’ha trobat la classe/)
   assert.deepEqual(store.getState().classes, before)
+})
+
+test('reobrir les notes presenta l’esborrany de la classe i respecta un desament pendent', async () => {
+  const { SeatingNextNotes } = await server.ssrLoadModule('/src/features/tutoring/SeatingNextNotes.jsx')
+  const render = editorState => renderToStaticMarkup(createElement(SeatingNextNotes, {
+    value: 'Text desat', editorState, onEditorStateChange() {},
+  }))
+  const draft = render({ draft: 'Esborrany fictici' })
+  assert.match(draft, /Esborrany fictici<\/textarea>/)
+  assert.match(draft, /Canvis pendents de desar/)
+  const saving = render({ draft: 'Esborrany fictici', status: 'saving' })
+  assert.match(saving, /<textarea disabled/)
+  assert.match(saving, /Desant…/)
 })

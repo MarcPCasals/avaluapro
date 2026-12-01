@@ -73,8 +73,10 @@ test('la persistència desa i elimina només propostes de la classe, sense aplic
   const set = (fn) => { state = { ...state, ...fn(state) } }
   const get = () => state
   const persist = async (_set, _get, keys, options) => { collections.push(keys); assert.equal(options.throwOnError, true) }
+  // These tests exercise persistence with an in-memory store. Undo history has its own suite.
+  const setWithEditHistory = (setState, _get, update) => setState(update)
   const body = source.split('  saveClassHalfGroupProposal: async (classId, proposal) => {')[1].split('\n  deleteClassHalfGroupProposal:')[0].replace(/},\s*$/, '')
-  const save = new Function('set', 'get', 'persistCollections', 'createHalfGroupProposal', 'createId', `return async (classId, proposal) => {${body}}`)(set, get, persist, createHalfGroupProposal, () => 'saved-id')
+  const save = new Function('setWithEditHistory', 'set', 'get', 'persistCollections', 'createHalfGroupProposal', 'createId', `return async (classId, proposal) => {${body}}`)(setWithEditHistory, set, get, persist, createHalfGroupProposal, () => 'saved-id')
   const assignments = { 0: 'Grup A', 1: 'Grup A', 2: 'Grup B', 3: 'Grup B' }
   const saved = await save('class', { name: 'Proposta', assignments, lockedIds: ['0'] })
   assert.equal(saved.id, 'saved-id')
@@ -82,14 +84,14 @@ test('la persistència desa i elimina només propostes de la classe, sense aplic
   assert.equal(state.classes[1].halfGroupProposals[0].id, 'other-proposal')
   assert.deepEqual(state.students, beforeStudents)
   const deleteBody = source.split('  deleteClassHalfGroupProposal: async (classId, proposalId) => {')[1].split('\n  applyClassHalfGroups:')[0].replace(/},\s*$/, '')
-  const remove = new Function('set', 'get', 'persistCollections', `return async (classId, proposalId) => {${deleteBody}}`)(set, get, persist)
+  const remove = new Function('setWithEditHistory', 'set', 'get', 'persistCollections', `return async (classId, proposalId) => {${deleteBody}}`)(setWithEditHistory, set, get, persist)
   await remove('class', saved.id)
   assert.equal(state.classes[0].halfGroupProposals.length, 0)
   assert.deepEqual(state.students, beforeStudents)
   assert.deepEqual(collections, [['classes'], ['classes']])
   await assert.rejects(save('class', { name: 'Incomplete', assignments: { 0: 'Grup A' } }))
   await assert.rejects(save('missing', { name: 'Absent', assignments }))
-  const failed = new Function('set', 'get', 'persistCollections', 'createHalfGroupProposal', 'createId', `return async (classId, proposal) => {${body}}`)(set, get, async () => { throw new Error('write failed') }, createHalfGroupProposal, () => 'fail')
+  const failed = new Function('setWithEditHistory', 'set', 'get', 'persistCollections', 'createHalfGroupProposal', 'createId', `return async (classId, proposal) => {${body}}`)(setWithEditHistory, set, get, async () => { throw new Error('write failed') }, createHalfGroupProposal, () => 'fail')
   await assert.rejects(failed('class', { name: 'Test', assignments }), /write failed/)
   assert.deepEqual(state.students, beforeStudents)
 })

@@ -1,0 +1,151 @@
+.tutorial-seating-planner-panel.seating-editor {
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+  align-content: start;
+  background: #f8fafc;
+}
+
+.seating-editor[data-panel-open="true"] {
+  grid-template-columns: minmax(240px, 300px) minmax(0, 1fr);
+}
+
+.seating-editor > .tutoring-tool-header,
+.seating-editor .seating-placement-prompt,
+.seating-editor .tutorial-seating-pending-list {
+  grid-column: 1 / -1;
+}
+
+.seating-editor > .tutorial-seating-config-panel {
+  grid-column: 1;
+  align-self: start;
+  min-width: 0;
+  min-height: 0;
+  padding: 16px;
+}
+
+.tutorial-seating-planner-panel.seating-editor > .tutorial-seating-workspace {
+  grid-column: 1 / -1;
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
+  overflow: visible;
+  padding: clamp(8px, 1.3vw, 18px);
+}
+.seating-editor[data-panel-open="true"] > .tutorial-seating-workspace { grid-column: 2; }
+
+.tutorial-seating-planner-panel.seating-editor > .tutorial-seating-workspace.has-panel {
+  grid-template-columns: minmax(0, 1fr) minmax(245px, 300px);
+}
+
+.seating-editor .tutorial-seating-classroom {
+  --seating-seat-width: 70px;
+  min-width: 0;
+  padding: 12px;
+  background: #fff;
+}
+.seating-editor .tutorial-seating-board-grid,
+.seating-editor .tutorial-seating-classroom-front {
+  min-width: calc(var(--seating-columns) * var(--seating-seat-width));
+}
+.seating-editor .tutorial-seating-classroom-front {
+  grid-template-columns: minmax(65px, 1fr) minmax(90px, 4fr) minmax(65px, 1fr);
+  grid-template-rows: 24px 32px;
+  margin-bottom: 7px;
+}
+.seating-editor .tutorial-seating-classroom-front .tutorial-seating-teacher-desk {
+  min-height: 27px;
+  width: min(105px, 100%);
+}
+
+.seating-editor .tutorial-seating-board-grid { gap: 10px 6px; padding: 6px 3px 12px; }
+.seating-editor .tutorial-seat-card { padding-inline: 5px; }
+.seating-editor .tutorial-seat-card.block-start { margin-left: 8px; }
+.seating-editor .tutorial-seat-card.block-start::before { left: -6px; }
+.seating-editor .tutorial-seat-student-copy { min-width: 0; }
+.seating-editor .tutorial-seat-student-copy strong { overflow: hidden; text-overflow: ellipsis; }
+
+.seating-option-tabs, .seating-map-controls, .seating-placement-prompt {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.seating-option-tabs button,
+.seating-map-controls button,
+.seating-placement-prompt button {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 40px;
+  border: 1px solid #cbd5e1;
+  border-radius: 7px;
+  padding: 6px 10px;
+  background: #fff;
+  color: #334155;
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+.seating-option-tabs button[aria-pressed="true"],
+.seating-map-controls button[aria-pressed="true"],
+.seating-editor .tutorial-seating-pending-list button[aria-pressed="true"] {
+  border-color: #56827b;
+  background: #edf5f4;
+  color: #17564f;
+}
+.seating-map-controls { margin-bottom: 8px; }
+.seating-map-controls > span { flex: 1 1 auto; font-size: 13px; color: #475569; }
+.seating-map-controls button:disabled, .seating-option-tabs button:disabled { cursor: default; opacity: .55; }
+
+.tutorial-seating-planner-panel.seating-editor > .tutorial-seating-pending-list {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  margin: 0;
+  border: 0;
+  border-bottom: 1px solid #e2e8f0;
+  border-radius: 0;
+  padding: 8px 16px;
+}
+.seating-editor .tutorial-seating-pending-list > span { font-size: 13px; }
+.seating-editor .tutorial-seating-pending-list button { min-height: 40px; cursor: pointer; }
+.seating-placement-prompt { justify-content: space-between; padding: 6px 16px; background: #f1f5f9; font-size: 13px; }
+
+.seating-active-versions summary, .seating-map-legend summary, .seating-student-disclosure > summary {
+  padding: 8px 0;
+  font-size: 13px;
+  font-weight: 650;
+  cursor: pointer;
+}
+.seating-active-versions .tutorial-active-seating {
+  grid-template-columns: minmax(0, 1fr);
+  padding: 6px 0;
+}
+.seating-editor .tutorial-seating-history-list article,
+.seating-editor .tutorial-seating-history-comparison { grid-template-columns: minmax(0, 1fr); }
+.seating-editor .tutorial-seating-history-actions { justify-content: flex-start; flex-wrap: wrap; }
+.seating-editor .tutorial-seating-history-actions button { width: auto; min-width: 40px; height: 40px; gap: 3px; }
+.seating-editor .tutorial-seating-history-comparison p { grid-column: auto; }
+.seating-editor .tutorial-seating-history-comparison > svg { display: none; }
+.seating-editor .seating-map-legend .tutorial-seating-legend { min-width: 0; flex-wrap: wrap; }
+.seating-place-mark {
+  position: absolute;
+  bottom: 3px;
+  right: 4px;
+  color: #334155;
+}
+.seating-place-mark.review { right: 23px; color: #854d0e; }
+.seating-editor :is(button, [role="button"], summary):focus-visible { outline: 3px solid #2563eb; outline-offset: 2px; }
+
+@media (max-width: 1180px) {
+  .tutorial-seating-planner-panel.seating-editor > .tutorial-seating-workspace.has-panel { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 800px) {
+  .seating-editor[data-panel-open="true"] { grid-template-columns: minmax(0, 1fr); }
+  .seating-editor > .tutorial-seating-config-panel,
+  .seating-editor[data-panel-open="true"] > .tutorial-seating-workspace { grid-column: 1; }
+  .seating-editor .tutorial-seating-classroom { --seating-seat-width: 64px; padding: 8px; }
+}
+
+.seating-editor .seating-student-disclosure > div { display: grid; gap: 12px; }
+.seating-editor .tutorial-seating-student-panel { scroll-margin-top: 12px; }

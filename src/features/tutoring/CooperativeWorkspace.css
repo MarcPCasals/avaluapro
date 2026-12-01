@@ -1,0 +1,149 @@
+.cooperative-canvas.relationship-tool-panel {
+  gap: 12px;
+}
+.cooperative-canvas > .tutoring-tool-header {
+  margin: 0;
+  grid-column: 1 / -1;
+}
+.cooperative-canvas .cooperative-group-card {
+  min-height: 0;
+  gap: 10px;
+  padding: 14px;
+}
+.cooperative-canvas .cooperative-group-card > header {
+  align-items: center;
+}
+.cooperative-canvas .cooperative-group-card h3 {
+  margin: 0;
+  color: #1e293b;
+  font-size: 16px;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+.cooperative-canvas .cooperative-group-card .cooperative-card-count {
+  margin-top: 2px;
+  color: #475569;
+  font-size: 12px;
+  font-weight: 500;
+  text-transform: none;
+}
+.cooperative-canvas .cooperative-group-card .cooperative-review-flag {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: #92400e;
+  font-size: 12px;
+  font-weight: 600;
+  text-transform: none;
+}
+.cooperative-canvas .cooperative-group-members {
+  gap: 0;
+}
+.cooperative-roster-name {
+  display: block;
+  padding-block: 5px;
+  color: #1e293b;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+.cooperative-roster-role {
+  color: #475569;
+  font-size: .8em;
+  font-weight: 500;
+}
+.cooperative-roster-name + .cooperative-roster-name {
+  border-top: 1px solid #edf0f3;
+}
+.cooperative-canvas .cooperative-group-detail-button {
+  min-height: 40px;
+  border-color: #cbd5e1;
+  color: #334155;
+  background: white;
+}
+.cooperative-canvas .cooperative-canvas-toolbar button {
+  min-height: 44px;
+  padding: 8px;
+}
+.cooperative-canvas .cooperative-unassigned {
+  padding: 8px 12px;
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+  color: #334155;
+}
+.cooperative-canvas .cooperative-unassigned summary {
+  padding: 6px 0;
+  cursor: pointer;
+  font-weight: 650;
+}
+.cooperative-canvas .cooperative-unassigned p {
+  margin: 4px 0;
+  font-weight: 500;
+}
+.cooperative-canvas .cooperative-version-notice {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: none;
+  color: #92400e;
+  font-size: 13px;
+  font-weight: 600;
+}
+.cooperative-version-info {
+  display: grid;
+  gap: 6px;
+  font-size: 13px;
+}
+.cooperative-canvas .cooperative-half-group-option {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  text-transform: none;
+}
+.cooperative-canvas .cooperative-half-group-option input {
+  width: 18px;
+  height: 18px;
+}
+.cooperative-canvas.relationship-tool-panel,
+.cooperative-canvas.relationship-tool-panel.read-only {
+  grid-template-columns: minmax(0, 1fr);
+  border-color: #d9e2e5;
+}
+.cooperative-canvas.relationship-tool-panel > .cooperative-canvas-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  grid-column: 1 / -1;
+  grid-row: auto;
+  padding: 0 16px;
+  border: 0;
+}
+.cooperative-canvas.relationship-tool-panel .cooperative-canvas-toolbar button {
+  display: inline-flex;
+  flex: initial;
+  gap: 6px;
+  border-radius: 8px;
+  color: #233d44;
+}
+.cooperative-canvas .cooperative-canvas-toolbar button svg {
+  width: 16px;
+  color: #216a64;
+}
+.cooperative-canvas.relationship-tool-panel > .cooperative-group-grid,
+.cooperative-canvas.relationship-tool-panel.read-only > .cooperative-group-grid {
+  grid-column: 1;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 195px), 1fr));
+  padding: 0 16px 16px;
+}
+.cooperative-canvas.relationship-tool-panel > .cooperative-canvas-history-actions {
+  grid-column: 1;
+}
+@media (min-width: 1181px) {
+  .cooperative-canvas.relationship-tool-panel.has-inspector {
+    grid-template-columns: minmax(0, 1fr) minmax(290px, 330px);
+  }
+  .cooperative-canvas.relationship-tool-panel.has-inspector > .cooperative-canvas-inspector {
+    grid-column: 2;
+  }
+}

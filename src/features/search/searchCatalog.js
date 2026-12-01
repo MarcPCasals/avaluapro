@@ -24,7 +24,7 @@ export const SEARCH_FEATURES = [
   tutoring('intelligences', 'Intel·ligències múltiples', 'tracking', 'intelligencies multiples perfils', { anchor: 'tutoring-intelligences-card' }),
   tutoring('history', 'Historial tutorial', 'tracking', 'historial recent registres', { anchor: 'tutorial-history' }),
   tutoring('sociogram', 'Sociograma', 'relationships', 'sociograma sociometria relacions amistats rebuig aillats', { tool: 'sociogram' }, { student: true }),
-  tutoring('quick-map', 'Mapa ràpid del grup', 'relationships', 'mapa rapid positives evitar relacions', { tool: 'seating', anchor: 'tutorial-quick-map' }, { student: true }),
+  tutoring('quick-map', 'Mapa ràpid del grup', 'relationships', 'mapa rapid positives evitar relacions', { tool: '', anchor: 'tutorial-quick-map' }, { student: true }),
   tutoring('survey', 'Qüestionari sociomètric', 'relationships', 'questionari sociometric enquesta enllac sociometria', { tool: 'survey' }),
   tutoring('groups', 'Grups cooperatius', 'relationships', 'grups cooperatius equips agrupaments', { tool: 'cooperative' }),
   tutoring('half-groups', 'Mitjos grups', 'relationships', 'mitjos grups meitats dividir desdoblament', { tool: 'half-groups' }),

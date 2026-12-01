@@ -281,7 +281,7 @@ function getInitialUi(dataset) {
     // Les preferències antigues poden conservar l'identificador del Briefing IA,
     // retirat de l'aplicació. En aquest cas tornem directament al panell global.
     activeInsight: preferences.activeInsight === 'aiBriefing' ? 'dashboard' : preferences.activeInsight || 'dashboard',
-    activeTutoringPanel: preferences.activeTutoringPanel || 'evaluation',
+    activeTutoringPanel: preferences.activeTutoringPanel || 'home',
   }
 }
 
@@ -2000,7 +2000,7 @@ export const useAvaluaproStore = create((set, get) => ({
     activeUtId: '',
     activeMode: 'evaluation',
     activeInsight: 'dashboard',
-    activeTutoringPanel: 'evaluation',
+    activeTutoringPanel: 'home',
   },
   profile: {
     defaultSubject: '',

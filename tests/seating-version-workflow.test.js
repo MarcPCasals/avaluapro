@@ -108,7 +108,7 @@ test('una vista de consulta no desa la proposta oculta i els errors mantenen el 
 test('obrir l’eina carrega la disposició activa per modificar i duplicar prepara una còpia editable', () => {
   const { scope, state, load } = fixture()
   Object.assign(scope, {
-    classTutorialSeatingPlan: original,
+    classTutorialSeatingPlan: original, resumeSeatingDraftRef: { current: false },
     handleLoadTutorialSeatingPlan: load,
     setComparisonSeatingPlanId: value => { state.comparison = value },
     setActiveRelationshipTool: value => { state.tool = value },
@@ -117,7 +117,69 @@ test('obrir l’eina carrega la disposició activa per modificar i duplicar prep
   assert.equal(state.setLoadedSeatingPlanId, original.id)
   assert.equal(state.setSeatingSaveMode, 'update')
   assert.equal(state.tool, 'seating')
+  assert.equal(state.setSeatingWorkspacePanel, '')
+  assert.equal(state.setSeatingMoveStudentId, '')
   handler('handleDuplicateTutorialSeatingPlan', 'handleSetActiveTutorialSeatingPlan', scope)(original)
   assert.equal(state.setSeatingSaveMode, 'new')
   assert.equal(state.setSeatingWorkspacePanel, 'save')
+})
+
+test('seleccionar un pendent torna al plànol i permet triar la primera taula amb teclat', () => {
+  const events = []
+  const seat = { focus: () => events.push('focus') }
+  const board = { querySelector: selector => selector === '[data-free-seat="true"]' ? seat : null }
+  const control = { closest: () => board }
+  const start = handler('startSeatingMove', 'editSeatingVersion', {
+    openSeatingPanel: panel => events.push(panel),
+    setSeatingMoveStudentId: id => events.push(id),
+  })
+  start('fictici-pendent', control)
+  assert.deepEqual(events, ['', 'fictici-pendent', 'focus'])
+})
+
+test('posar un pendent en una taula ocupada substitueix l’alumne i conserva els llocs fixos', () => {
+  const state = { pending: ['pendent'], manual: { assegut: 'taula-1', fix: 'taula-2' }, empty: [] }
+  const click = handler('handleSeatingSeatClick', 'handleAutoAssignHalfGroupPositions', {
+    seatingHalfGroupAssignmentMode: '', seatingBlockSeatMode: false, selectedSeatingPlan: null,
+    seatingMoveStudentId: 'pendent', seatingRestrictions: { blockedSeatIds: ['bloquejada'] },
+    seatingLockedStudentIds: ['fix'], generatedSeatingPlan: { placements: [] },
+    captureSeatingQualityBaseline() {}, setSelectedSeatingPlanId() {}, setSeatingMoveStudentId() {},
+    setSeatingManualSeatByStudentId: update => { state.manual = update(state.manual) },
+    setSeatingManualEmptySeatIds: update => { state.empty = update(state.empty) },
+    setSeatingUnseatedStudentIds: update => { state.pending = update(state.pending) },
+  })
+  click({ id: 'taula-2', enabled: true }, { studentId: 'fix' })
+  click({ id: 'bloquejada', enabled: true }, null)
+  assert.deepEqual(state.pending, ['pendent'])
+  click({ id: 'taula-1', enabled: true }, { studentId: 'assegut' })
+  assert.deepEqual([...state.pending], ['assegut'])
+  assert.deepEqual({ ...state.manual }, { pendent: 'taula-1', fix: 'taula-2' })
+})
+
+test('cercar una millora conserva la disposició si la millor alternativa empitjora el resultat', () => {
+  const messages = []
+  const improve = handler('handleImproveSeatingPlan', 'handleRecalculateSeatingZone', {
+    selectedSeatingPlan: null, seatingVariant: 0, generatedSeatingPlanAnalysis: { score: 85, conflicts: [] },
+    captureSeatingQualityBaseline() {}, getLockedSeatingAssignments: () => ({}),
+    buildSeatingIterationCandidate: () => ({ analysis: { score: 70, conflicts: [] } }),
+    selectBestSeatingCandidate: candidates => candidates[0],
+    setSeatingIterationMessage: message => messages.push(message),
+  })
+  improve()
+  assert.match(messages[0], /Es conserven els llocs/)
+})
+
+test('tornar de Tutoria reprèn l’esborrany de seients sense carregar la versió activa al damunt', () => {
+  const { scope, state } = fixture()
+  const resumeSeatingDraftRef = { current: true }
+  Object.assign(scope, {
+    classTutorialSeatingPlan: original, resumeSeatingDraftRef,
+    handleLoadTutorialSeatingPlan() { assert.fail('S’ha perdut l’esborrany de la sessió') },
+    setComparisonSeatingPlanId() {}, setActiveRelationshipTool: tool => { state.tool = tool },
+  })
+  handler('handleOpenTutorialSeatingTool', 'handleDuplicateTutorialSeatingPlan', scope)()
+  assert.equal(state.tool, 'seating')
+  assert.equal(state.setSeatingWorkspacePanel, '')
+  assert.equal(resumeSeatingDraftRef.current, false)
+  assert.equal(state.setSeatingManualSeatByStudentId, undefined)
 })

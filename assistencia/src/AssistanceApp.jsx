@@ -5,11 +5,13 @@ import { createHalfGroupProposal } from '../../src/features/tutoring/halfGroupPr
 import { StudentGroupGenderControls } from '../../src/features/students/StudentGroupGenderControls.jsx'
 import { SociogramInsights } from '../../src/features/tutoring/SociogramInsights.jsx'
 import { buildSocialSubgroups } from '../../src/features/tutoring/sociometricSubgroupUtils.js'
+import { TutoringToolHeader } from '../../src/features/tutoring/TutoringToolHeader.jsx'
+import { createHalfGroupDraftSession } from '../../src/features/tutoring/halfGroupDraft.js'
 import { GroupToolsMenu } from '../../src/features/tutoring/GroupToolsMenu.jsx'
 import { TaskDateField } from '../../src/features/tracking/TaskDateField.jsx'
 import { getTaskSessionKey } from '../../src/features/tracking/taskSessionChoices.js'
 import { HalfGroupsPanel } from '../../src/features/tutoring/HalfGroupsPanel.jsx'
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import { DatabaseZap, LockKeyhole, RotateCcw, Search, ShieldCheck, WifiOff } from 'lucide-react'
 import { createMemoryDataAdapter } from '../../src/data/adapters/createMemoryDataAdapter.js'
 import { useDataAdapter } from '../../src/data/adapters/useDataAdapter.js'
@@ -127,6 +129,8 @@ function SecurityBadge({ icon: Icon, children }) {
   )
 }
 
+const organizationSurfaces = { 'half-groups': 'half-groups', cooperative: 'groups', seating: 'classroom' }
+
 const syntheticTaskSessions = [
   { date: '2026-10-02', startsAt: '2026-10-02T09:30:00', subgroupId: 'Grup A', timetableSlotId: 'synthetic-a' },
   { date: '2026-10-02', startsAt: '2026-10-02T10:30:00', subgroupId: 'Grup B', timetableSlotId: 'synthetic-b' },
@@ -142,7 +146,16 @@ function AssistanceApp() {
   const [syntheticGenders, setSyntheticGenders] = useState({})
   const [activeClassId, setActiveClassId] = useState(dataset.classes[0].id)
   const [activeSurface, setActiveSurface] = useState('overview')
-  const [groupTool, setGroupTool] = useState('')
+  const [halfGroupDraftSession] = useState(createHalfGroupDraftSession)
+  const [halfGroupLocks, setHalfGroupLocks] = useState({})
+  const organizationTool = Object.keys(organizationSurfaces).find(tool => organizationSurfaces[tool] === activeSurface)
+  const hasGroupDraft = useSyncExternalStore(halfGroupDraftSession.subscribe, () =>
+    dataset.classes.some(({ id }) => Boolean(halfGroupDraftSession.read(id).draft)))
+  const groupDataChanged = hasGroupDraft || [syntheticHalfGroupProposals, syntheticHalfGroups, syntheticGenders]
+    .some(values => Object.keys(values).length > 0)
+  useEffect(() => {
+    if (organizationTool) document.querySelector('.tutoring-tool-title h2')?.focus()
+  }, [organizationTool, activeClassId])
   const [analysisSortMode, setAnalysisSortMode] = useState('intervention')
   const [tutorialProfileFilter, setTutorialProfileFilter] = useState('priority')
   const [selectedTutorialStudentId, setSelectedTutorialStudentId] = useState('')
@@ -159,8 +172,8 @@ function AssistanceApp() {
   const activeClass = dataset.classes.find((classItem) => classItem.id === activeClassId) || dataset.classes[0]
   const activeClassStudents = useMemo(() => dataset.students
     .filter((student) => student.classId === activeClassId)
-    .map((student, index) => ({ ...student, gender: Object.hasOwn(syntheticGenders, student.id) ? syntheticGenders[student.id] : index % 2 ? 'girl' : 'boy', halfGroup: Object.hasOwn(syntheticHalfGroups, student.id) ? syntheticHalfGroups[student.id] : student.halfGroup, diagnoses: [], name: student.displayName })),
-  [activeClassId, dataset.students, syntheticHalfGroups, syntheticGenders])
+    .map((student, index) => ({ ...student, halfGroupLocked: halfGroupLocks[student.id] || false, gender: Object.hasOwn(syntheticGenders, student.id) ? syntheticGenders[student.id] : index % 2 ? 'girl' : 'boy', halfGroup: Object.hasOwn(syntheticHalfGroups, student.id) ? syntheticHalfGroups[student.id] : student.halfGroup, diagnoses: [], name: student.displayName })),
+  [activeClassId, dataset.students, syntheticHalfGroups, syntheticGenders, halfGroupLocks])
   const visibleStudents = useMemo(() => {
     const query = search.trim().toLocaleLowerCase('ca')
     return dataset.students.filter((student) => (
@@ -369,8 +382,30 @@ function AssistanceApp() {
     setSimulatedAction(message)
   }
 
+  function openOrganizationTool(tool) {
+    setActiveSurface(organizationSurfaces[tool])
+    setSelectedCooperativeGroupId('')
+    setSelectedSeatingStudentId('')
+    setSimulatedAction('')
+  }
+
+  function returnToTutoringHome() {
+    setActiveSurface('tutoring')
+    setSimulatedAction('')
+    requestAnimationFrame(() => document.querySelector(`[data-organize-tool="${organizationTool}"]`)?.focus())
+  }
+
+  function resetGroupState() {
+    halfGroupDraftSession.clear()
+    setSyntheticHalfGroupProposals({})
+    setSyntheticHalfGroups({})
+    setHalfGroupLocks({})
+    setSyntheticGenders({})
+  }
+
   function loadSafePackage(candidate) {
     const loadedSnapshot = assistanceAdapter.loadSafePackage(candidate)
+    resetGroupState()
     setActiveClassId(loadedSnapshot.classes[0].id)
     setSearch('')
     setSelectedTutorialStudentId('')
@@ -417,13 +452,14 @@ function AssistanceApp() {
           <small>
             {dataset.dirty
               ? `${dataset.pendingChangeCount} ${dataset.pendingChangeCount === 1 ? 'canvi temporal' : 'canvis temporals'}`
-              : 'Sense canvis temporals'}
+              : groupDataChanged ? 'Canvis temporals de mitjos grups' : 'Sense canvis temporals'}
           </small>
           <button
             className="assistance-reset-button"
-            disabled={!dataset.dirty}
+            disabled={!dataset.dirty && !groupDataChanged}
             onClick={() => {
               assistanceAdapter.reset()
+              resetGroupState()
               setSimulatedAction('')
             }}
             type="button"
@@ -537,14 +573,13 @@ function AssistanceApp() {
                 const tutoringClass = dataset.classes.find((classItem) => classItem.isTutoringGroup)
                 if (tutoringClass) setActiveClassId(tutoringClass.id)
                 setActiveSurface('groups')
-                setGroupTool('')
                 setSelectedCooperativeGroupId('')
                 setSimulatedAction('')
               }}
               role="tab"
               type="button"
             >
-              Grups
+              Grups cooperatius
             </button>
             <button
               aria-selected={activeSurface === 'safe-package'}
@@ -593,8 +628,8 @@ function AssistanceApp() {
         </label>}
       </section>
 
-      <section className="assistance-panel" aria-labelledby="assistance-class-title">
-        <div className="assistance-panel-heading">
+      <section className="assistance-panel" aria-label={organizationTool ? 'Organització de la classe' : undefined} aria-labelledby={organizationTool ? undefined : 'assistance-class-title'}>
+        {!organizationTool && <div className="assistance-panel-heading">
           <div>
             <span>{activeSurface === 'safe-package' ? 'Tots els grups sintètics' : activeClass.subject}</span>
             <h2 id="assistance-class-title">
@@ -608,13 +643,9 @@ function AssistanceApp() {
                       ? `Tutoria · ${activeClass.name}`
                       : activeSurface === 'sociometry'
                         ? `Sociometria · ${activeClass.name}`
-                        : activeSurface === 'classroom'
-                          ? `Aula · ${activeClass.name}`
-                          : activeSurface === 'groups'
-                            ? `Grups cooperatius · ${activeClass.name}`
-                            : activeSurface === 'safe-package'
-                              ? 'Paquet segur fictici'
-                  : activeClass.name}
+                        : activeSurface === 'safe-package'
+                          ? 'Paquet segur fictici'
+                          : activeClass.name}
             </h2>
           </div>
           <strong>
@@ -622,8 +653,9 @@ function AssistanceApp() {
               ? `${dataset.students.length} ${dataset.students.length === 1 ? 'perfil sintètic' : 'perfils sintètics'}`
               : `${visibleStudents.length} files fictícies`}
           </strong>
-        </div>
+        </div>}
 
+        {activeSurface === 'tutoring' && <GroupToolsMenu onOpen={openOrganizationTool} />}
         {activeSurface === 'overview' && <div className="assistance-quick-actions" aria-label="Canvis sintètics ràpids">
           <span>Prova segura sobre la primera fila visible:</span>
           <button
@@ -735,13 +767,9 @@ function AssistanceApp() {
           onSortModeChange={setAnalysisSortMode}
           rows={crossAnalysisRows}
           sortMode={analysisSortMode}
-        /> : activeSurface === 'groups' && !groupTool ? <GroupToolsMenu onOpenCooperative={() => setGroupTool('cooperative')} onOpenHalfGroups={() => setGroupTool('half-groups')} />
-        : activeSurface === 'groups' && groupTool === 'half-groups' ? <><button onClick={() => setGroupTool('')} type="button">Tornar a grups</button>
-              <details><summary>Dades de l’alumnat fictici</summary>{activeClassStudents.map((student) => <div key={student.id} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '8px', borderBottom: '1px solid #e2e8f0', gap: '12px' }}><strong>{student.name}</strong><StudentGroupGenderControls student={student} halfGroups={['Grup A', 'Grup B']} onChange={(patch) => {
-                if (Object.hasOwn(patch, 'gender')) setSyntheticGenders((current) => ({ ...current, [student.id]: patch.gender }))
-                if (Object.hasOwn(patch, 'halfGroup')) setSyntheticHalfGroups((current) => ({ ...current, [student.id]: patch.halfGroup }))
-              }} /></div>)}</details>
-              <HalfGroupsPanel key={activeClass?.id} className={activeClass?.name} students={activeClassStudents}
+        /> : activeSurface === 'half-groups' ? <>
+              <HalfGroupsPanel key={activeClassId} classId={activeClassId} className={activeClass?.name}
+                draftSession={halfGroupDraftSession} onBack={returnToTutoringHome} students={activeClassStudents}
                 relations={dataset.sociometricRelations || []}
                 savedProposals={syntheticHalfGroupProposals[activeClassId] || []}
                 onSave={async (proposal) => {
@@ -751,17 +779,19 @@ function AssistanceApp() {
                 }}
                 onDelete={async (id) => setSyntheticHalfGroupProposals((current) => ({ ...current, [activeClassId]: (current[activeClassId] || []).filter((proposal) => proposal.id !== id) }))}
                 appliedMessage="Mitjos grups ficticis aplicats només en memòria."
-                onApply={async (assignments) => { setSyntheticHalfGroups((current) => ({ ...current, ...assignments })); simulateAction('Proposta A/B comprovada només en memòria amb alumnat fictici.') }} />
-
-</>
+                onApply={async (assignments, lockedIds) => {
+                  setSyntheticHalfGroups(current => ({ ...current, ...assignments }))
+                  setHalfGroupLocks(current => ({
+                    ...current, ...Object.fromEntries(activeClassStudents.map(({ id }) => [id, lockedIds.includes(id)])),
+                  }))
+                }} />
+              <details><summary>Dades de l’alumnat fictici</summary>{activeClassStudents.map((student) => <div key={student.id} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '8px', borderBottom: '1px solid #e2e8f0', gap: '12px' }}><strong>{student.name}</strong><StudentGroupGenderControls student={student} halfGroups={['Grup A', 'Grup B']} onChange={(patch) => {
+                if (Object.hasOwn(patch, 'gender')) setSyntheticGenders((current) => ({ ...current, [student.id]: patch.gender }))
+                if (Object.hasOwn(patch, 'halfGroup')) setSyntheticHalfGroups((current) => ({ ...current, [student.id]: patch.halfGroup }))
+              }} /></div>)}</details>
+            </>
         : activeSurface === 'groups' ? <div className="assistance-cooperative-layout">
-          <button onClick={() => setGroupTool('')} type="button">Tornar a grups</button>
-          <section className="assistance-cooperative-main">
-            <header className="assistance-cooperative-heading">
-              <div>
-                <span>Agrupament completament fictici</span>
-                <h3>Proposta de cinc grups</h3>
-              </div>
+          <TutoringToolHeader title="Grups cooperatius" classLabel={activeClass.name} status="Agrupament completament fictici" onBack={returnToTutoringHome}>
               <button
                 onClick={() => {
                   setCooperativeVariant((current) => current + 2)
@@ -772,7 +802,8 @@ function AssistanceApp() {
               >
                 Nova proposta fictícia
               </button>
-            </header>
+          </TutoringToolHeader>
+          <section className="assistance-cooperative-main">
             <CooperativeGroupGrid
               groups={cooperativeGroups}
               onSelectGroup={(group) => {
@@ -799,12 +830,7 @@ function AssistanceApp() {
             <p>Sense rols, observacions, restriccions, historial, còpia, compartició ni versions desades reals.</p>
           </aside>
         </div> : activeSurface === 'classroom' ? <div className="assistance-seating-layout">
-          <section className="assistance-seating-main">
-            <header className="assistance-seating-heading">
-              <div>
-                <span>Disposició completament fictícia</span>
-                <h3>Plànol de l’aula</h3>
-              </div>
+          <TutoringToolHeader title="Disposició d’aula" classLabel={activeClass.name} status="Disposició completament fictícia" onBack={returnToTutoringHome}>
               <button
                 onClick={() => {
                   setSeatingVariant((current) => current + 3)
@@ -815,7 +841,8 @@ function AssistanceApp() {
               >
                 Genera una alternativa fictícia
               </button>
-            </header>
+          </TutoringToolHeader>
+          <section className="assistance-seating-main">
             <SeatingNextNotes
               key={activeClassId}
               onSave={async (text) => setSyntheticSeatingNotes((current) => ({ ...current, [activeClassId]: text }))}

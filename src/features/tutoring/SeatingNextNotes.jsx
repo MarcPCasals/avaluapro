@@ -2,25 +2,22 @@ import { useId, useState } from 'react'
 import { NotebookPen, Save } from 'lucide-react'
 import './SeatingNextNotes.css'
 
-export function SeatingNextNotes({ value = '', onSave }) {
+export function SeatingNextNotes({ value = '', onSave, editorState, onEditorStateChange }) {
   const inputId = useId()
-  const [draft, setDraft] = useState(null)
-  const [status, setStatus] = useState('')
-  const [error, setError] = useState('')
+  const [localEditor, setLocalEditor] = useState({})
+  const { draft, status, error } = editorState ?? localEditor
+  const setEditor = onEditorStateChange ?? setLocalEditor
   const text = draft ?? value
   const dirty = text.trim() !== value
   const busy = status === 'saving'
 
   async function save() {
-    setStatus('saving')
-    setError('')
+    setEditor({ draft: text, status: 'saving' })
     try {
       await onSave(text.trim())
-      setDraft(null)
-      setStatus('saved')
+      setEditor({ status: 'saved' })
     } catch {
-      setError('No s’han pogut desar les notes. Torna-ho a provar.')
-      setStatus('')
+      setEditor({ draft: text, error: 'No s’han pogut desar les notes. Torna-ho a provar.' })
     }
   }
 
@@ -37,11 +34,7 @@ export function SeatingNextNotes({ value = '', onSave }) {
         <textarea
           disabled={busy}
           id={inputId}
-          onChange={(event) => {
-            setDraft(event.target.value)
-            setStatus('')
-            setError('')
-          }}
+          onChange={(event) => setEditor({ draft: event.target.value })}
           placeholder="Proximitats que cal revisar, canvis que vols provar, aspectes que han funcionat…"
           rows={4}
           value={text}
