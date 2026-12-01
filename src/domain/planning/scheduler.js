@@ -1091,7 +1091,7 @@ export function buildAgendaRecoveryReflow({
   }
 }
 
-function buildAgendaItemsReflow({
+export function buildAgendaItemsReflow({
   additionalActivities = [],
   activityMinutesById = {},
   application,

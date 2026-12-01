@@ -1,3 +1,4 @@
+import { buildSessionActivityInsertion } from '../../src/domain/planning/sessionActivityInsertion.js'
 import { useState } from 'react'
 import { AgendaSessionDetail } from '../../src/features/agenda/AgendaSessionViews.jsx'
 import { buildSessionActivitiesAddition, getSessionActivityChoices } from '../../src/domain/planning/sessionActivityChoices.js'
@@ -15,7 +16,7 @@ const initial = ['target', 'later'].map((id, index) => ({
     startsAt: `2099-12-0${index + 1}T09:00:00`, durationMinutes: 60, status: 'planned' },
   items: index ? activities.map((activity, order) => ({ id: `later-${activity.id}`, sourceActivityId: activity.id,
     sessionId: id, title: activity.title, plannedMinutes: 20, type: 'activity', order }))
-    : [{ id: 'original', sessionId: id, title: 'Activitat existent', plannedMinutes: 15, type: 'activity', order: 0 }],
+    : [{ id: 'original', sourceActivityId: 'synthetic-original', sessionId: id, title: 'Activitat existent', plannedMinutes: 35, type: 'activity', order: 0 }],
   results: [],
 }))
 
@@ -24,6 +25,8 @@ export function AgendaActivityAdditionFixture() {
   const input = { application, activities, existingSessionBundles: bundles, targetSessionId: 'target' }
   return <main><h1>Afegir activitats · conjunt sintètic</h1><AgendaSessionDetail bundle={bundles[0]} classes={[]} onAdjust={() => {}}
     onLoadActivities={async () => getSessionActivityChoices(input)}
+    onPreviewAdd={async (selections) => buildSessionActivityInsertion(input, selections)}
+    onConfirmAdd={async (preview) => setBundles(preview.sessions.map((bundle) => ({ ...bundle, application, planningUnit })))}
     onAddActivity={async (selections) => {
       const result = buildSessionActivitiesAddition(input, selections)
       const removed = new Set(result.removedItems.map((item) => item.id))

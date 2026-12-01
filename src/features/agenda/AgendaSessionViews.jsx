@@ -120,7 +120,7 @@ function sessionMaterials(bundle) {
   return [...new Map(materials.map((item) => [item.url, item])).values()]
 }
 
-function SessionDetail({ bundle, calendarEvents = [], classes, onAdjust, onOpenClassroom, onRemoveItem, onSaveItem, onMoveItem, onResolveGap, onLoadActivities, onAddActivity }) {
+function SessionDetail({ bundle, calendarEvents = [], classes, onAdjust, onOpenClassroom, onRemoveItem, onSaveItem, onMoveItem, onResolveGap, onLoadActivities, onAddActivity, onPreviewAdd, onConfirmAdd }) {
   const [removalItemId, setRemovalItemId] = useState('')
   const [removing, setRemoving] = useState(false)
   const [removalError, setRemovalError] = useState('')
@@ -174,6 +174,19 @@ function SessionDetail({ bundle, calendarEvents = [], classes, onAdjust, onOpenC
       await onAddActivity(activityId, minutes)
       setActivityChoices(null)
       setEditNotice(Array.isArray(activityId) ? `${activityId.length} activitats afegides a aquesta sessió. La programació original es conserva.` : 'Activitat afegida a aquesta sessió. La programació original es conserva.')
+    } finally { setSaving(false) }
+  }
+  const previewAddition = async (selections) => {
+    setSaving(true)
+    try { return await onPreviewAdd(selections) }
+    finally { setSaving(false) }
+  }
+  const confirmAddition = async (preview) => {
+    setSaving(true)
+    try {
+      await onConfirmAdd(preview)
+      setActivityChoices(null)
+      setEditNotice('Activitats afegides i cronologia reajustada.')
     } finally { setSaving(false) }
   }
   const toggleFixed = async (item) => {
@@ -246,7 +259,7 @@ function SessionDetail({ bundle, calendarEvents = [], classes, onAdjust, onOpenC
         {moveError && <p role="alert">{moveError}</p>}
         {moving && <p role="status"><Loader2 className="spin" size={14} /> Desant l’ordre…</p>}
         {activityError && <p role="alert">{activityError}</p>}
-        {activityChoices && <AgendaSessionActivityPicker choices={activityChoices} customCapacity={Math.max(0, sessionLoad.programmableMinutes - bundle.items.filter((item) => isBabeliumItem(item) || isFixedAgendaItem(item)).reduce((sum, item) => sum + Number(item.plannedMinutes || 0), 0))} freeMinutes={freeMinutes} busy={busy} onAdd={addActivity} onClose={() => setActivityChoices(null)} />}
+        {activityChoices && <AgendaSessionActivityPicker choices={activityChoices} customCapacity={Math.max(0, sessionLoad.programmableMinutes - bundle.items.filter((item) => isBabeliumItem(item) || isFixedAgendaItem(item)).reduce((sum, item) => sum + Number(item.plannedMinutes || 0), 0))} freeMinutes={freeMinutes} busy={busy} onAdd={addActivity} onPreview={onPreviewAdd ? previewAddition : null} onConfirm={confirmAddition} onClose={() => setActivityChoices(null)} />}
         {visibleItems.length === 0 ? <p className="agenda-session-muted">Aquesta sessió encara no té cap activitat.</p> : <ol>{visibleItems.map((item, itemIndex) => {
           const description = item.sourceActivity?.description?.trim()
           const removalState = getAgendaSessionItemRemovalState(bundle, item)
@@ -783,6 +796,6 @@ export function AgendaTimelineView({
   )
 }
 
-export function AgendaSessionDetail({ bundle, calendarEvents, classes, onAdjust, onOpenClassroom, onRemoveItem, onSaveItem, onMoveItem, onResolveGap, onLoadActivities, onAddActivity }) {
-  return <SessionDetail bundle={bundle} calendarEvents={calendarEvents} classes={classes} onAdjust={onAdjust} onOpenClassroom={onOpenClassroom} onRemoveItem={onRemoveItem} onSaveItem={onSaveItem} onMoveItem={onMoveItem} onResolveGap={onResolveGap} onLoadActivities={onLoadActivities} onAddActivity={onAddActivity} />
+export function AgendaSessionDetail({ bundle, calendarEvents, classes, onAdjust, onOpenClassroom, onRemoveItem, onSaveItem, onMoveItem, onResolveGap, onLoadActivities, onAddActivity, onPreviewAdd, onConfirmAdd }) {
+  return <SessionDetail bundle={bundle} calendarEvents={calendarEvents} classes={classes} onAdjust={onAdjust} onOpenClassroom={onOpenClassroom} onRemoveItem={onRemoveItem} onSaveItem={onSaveItem} onMoveItem={onMoveItem} onResolveGap={onResolveGap} onLoadActivities={onLoadActivities} onAddActivity={onAddActivity} onPreviewAdd={onPreviewAdd} onConfirmAdd={onConfirmAdd} />
 }

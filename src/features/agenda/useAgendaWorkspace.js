@@ -41,6 +41,7 @@ import {
   buildAgendaContinuationReflow,
   getSessionActivityChoices,
   buildSessionActivitiesAddition,
+  buildSessionActivityInsertion,
   buildOwnSessionActivityChange,
   buildSessionActivityInPlaceChange,
   buildSessionActivityPinChanges,
@@ -1996,6 +1997,12 @@ export function useAgendaWorkspace(user, classes = []) {
         })
       }
     }
+    for (const activityId of preview.restoredActivityIds || []) {
+      entries.push({ entity: createGroupActivityOverride({ activityId,
+        applicationId: preview.setup.application.id, ownerUid: preview.setup.planningUnit.ownerUid,
+        changes: { withdrawnFromAgenda: false },
+      }), context: { applicationId: preview.setup.application.id, planningUnitId } })
+    }
     for (const [activityId, agendaPlannedMinutes] of Object.entries(preview.activityMinutesChanges || {})) {
       entries.push({
         entity: createGroupActivityOverride({
@@ -2162,6 +2169,44 @@ export function useAgendaWorkspace(user, classes = []) {
    * Canvia un fragment futur i compacta automàticament tota la cronologia
    * posterior. La font de Programació es manté intacta.
    */
+  const buildSessionActivityAdditionPreview = useCallback(async (bundle, selections) => {
+    if (!activeAcademicYear) throw new Error('Cal tenir un curs actiu.')
+    const setup = await loadSchedulingSetup({ applicationId: bundle.application.id,
+      classId: bundle.session.classId, planningUnitId: bundle.planningUnit.id })
+    const occupiedCandidateKeys = setup.existingSessions.map((session) => getSessionCandidateKey({
+      calendarEventId: session.calendarEventId, date: String(session.startsAt).slice(0, 10),
+      startsAt: session.startsAt, timetableSlotId: session.timetableSlotId,
+    }))
+    const proposal = buildTimetableSessionCandidates({ calendarEvents: setup.calendarEvents,
+      classId: bundle.session.classId, subject: getSchedulingSubject(setup), from: String(bundle.session.startsAt).slice(0, 10),
+      to: setup.temporalUnit?.endsOn || activeAcademicYear.endsOn, occupiedCandidateKeys,
+      slotsByTimetableId: setup.slotsByTimetableId, timetables: setup.timetables })
+    const otherApplications = (await loadAccessiblePlanningApplications({ classId: bundle.session.classId }))
+      .filter(({ application }) => application.id !== setup.application.id)
+    const occupiedScopes = await Promise.all(otherApplications.map(({ application, planningUnit }) =>
+      repository.loadScope(`application:${application.id}:sessions`, async () => withPlanningRemoteContext(
+        await loadPlanningSessions({ applicationId: application.id, planningUnitId: planningUnit.id, maxItems: 500,
+          from: bundle.session.startsAt, to: `${activeAcademicYear.endsOn}T23:59:59` }),
+        { applicationId: application.id, planningUnitId: planningUnit.id }))))
+    const failed = occupiedScopes.find((scope) => scope.error)
+    if (failed) throw failed.error
+    const occupied = occupiedScopes.flatMap((scope) => scope.entities)
+      .filter((session) => !['cancelled', 'notHeld'].includes(session.status))
+    const candidates = proposal.candidates.filter((candidate) => candidate.startsAt > bundle.session.startsAt
+      && !occupied.some((session) => {
+        if (session.subgroupId && candidate.subgroupId && session.subgroupId !== candidate.subgroupId) return false
+        const start = new Date(candidate.startsAt).getTime()
+        const other = new Date(session.startsAt).getTime()
+        return start < other + session.durationMinutes * 60_000 && other < start + candidate.durationMinutes * 60_000
+      }))
+    const preview = buildSessionActivityInsertion({ ...setup,
+      activityMinutesById: getAgendaActivityMinutesById(setup.activities, setup.activityOverrides),
+      manuallyCompletedSourceActivityIds: getManuallyCompletedActivityIds(setup.activityOverrides),
+      targetSessionId: bundle.session.id, candidates }, selections,
+    { now: new Date().toISOString(), calendarEvents: setup.calendarEvents })
+    return { ...preview, setup }
+  }, [activeAcademicYear, loadAccessiblePlanningApplications, loadSchedulingSetup, repository])
+
   const addSessionActivity = useCallback(async (bundle, activityId, minutes) => {
     if (Array.isArray(activityId) || !activityId || typeof activityId !== 'object') return addPlanningSessionActivity(bundle, activityId, minutes)
     if (!activeAcademicYear) throw new Error('Cal tenir un curs actiu.')
@@ -2427,6 +2472,7 @@ export function useAgendaWorkspace(user, classes = []) {
     buildSchedulingPreview,
     buildAgendaRecoveryPreview,
     buildSessionReplacementPreview,
+    buildSessionActivityAdditionPreview,
     loadSessionReplacementActivities,
     loadSessionActivityChoices,
 

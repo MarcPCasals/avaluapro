@@ -70,7 +70,7 @@ export function buildSessionActivityAddition(input, activityId, plannedMinutes, 
   const minutes = Number(activity.plannedMinutes) > 0 ? Number(plannedMinutes) : null
   const load = getSessionLoad(target.items, target.session.durationMinutes)
   const freeMinutes = Math.max(0, load.programmableMinutes - load.plannedMinutes)
-  if (minutes !== null && (!Number.isFinite(minutes) || minutes <= 0 || minutes > activity.availableMinutes || minutes > freeMinutes)) {
+  if (minutes !== null && (!Number.isFinite(minutes) || minutes <= 0 || minutes > activity.availableMinutes || (!options.allowOverflow && minutes > freeMinutes))) {
     throw new Error(`Pots afegir com a màxim ${Math.min(freeMinutes, activity.availableMinutes)} minuts. Ajusta el temps o allibera espai a la sessió.`)
   }
   let item = createSessionItem({ ownerUid: target.session.ownerUid, applicationId: input.application.id,

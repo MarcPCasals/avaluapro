@@ -871,6 +871,14 @@ export default function AgendaModule() {
     setActiveBundle(updated)
     setTimelinePlanningRevision((revision) => revision + 1)
   }
+  const confirmDetailActivityAddition = async (preview) => {
+    await workspace.confirmSessionReplacementPreview(preview)
+    const updated = preview.sessions.find((candidate) => candidate.session.id === activeBundle.session.id)
+    const activities = new Map(preview.setup.activities.map((activity) => [activity.id, activity]))
+    setActiveBundle((current) => ({ ...current, session: updated.session,
+      items: updated.items.map((item) => ({ ...item, sourceActivity: activities.get(item.sourceActivityId) || null })) }))
+    setTimelinePlanningRevision((revision) => revision + 1)
+  }
   const saveDetailSessionItem = async (item, changes) => {
     const sessionId = activeBundle.session.id
     const result = await workspace.saveSessionItemChange(activeBundle, item, changes)
@@ -1153,7 +1161,7 @@ export default function AgendaModule() {
       {dialog === 'reminders' && <RemindersModal focusedReminderIds={focusedReminderIds} onClose={() => { setDialog(null); setFocusedReminderIds([]) }} sessionOptions={reminderSessionOptions} sessionOptionsLoading={workspace.sessionsLoading} />}
       {dialog === 'scheduling' && <AgendaSchedulingDialog academicYear={workspace.activeAcademicYear} classes={classes} initialClassId={activeClassId} initialMode={schedulingMode} initialSubject={schedulingSubject} initialPlanningUnitId={schedulingUnitId} onBuildPreview={workspace.buildSchedulingPreview} onClose={() => { setDialog(null); setSchedulingUnitId(''); setSchedulingMode('progressive'); setSchedulingSubject('') }} onConfirm={workspace.confirmSchedulingPreview} onLoadSetup={workspace.loadSchedulingSetup} onSaved={(result) => { setScheduleNotice(schedulingSavedNotice(result)); setTimelinePlanningRevision((revision) => revision + 1); reloadActiveView() }} planningUnits={workspace.schedulablePlanningUnits} today={workspace.today} />}
       {dialog === 'session-notes' && notesBundle && <AgendaSessionNotesDialog bundle={notesBundle} onClose={() => { setDialog(null); setNotesBundle(null) }} onSave={workspace.saveClassroomPrivateNote} />}
-      {dialog === 'session-detail' && activeBundle && <AgendaSessionDetailDialog onMoveItem={reorderDetailSessionItem} onLoadActivities={() => workspace.loadSessionActivityChoices(activeBundle)} onAddActivity={addDetailSessionActivity} onSaveItem={saveDetailSessionItem} onRemoveItem={removeDetailSessionItem} bundle={activeBundle} calendarEvents={workspace.calendarEvents} classes={agendaClasses} onAdjust={adjustSession} onClose={() => setDialog(null)} onOpenClassroom={openClassroom} onResolveGap={resolveSessionGap} />}
+      {dialog === 'session-detail' && activeBundle && <AgendaSessionDetailDialog onMoveItem={reorderDetailSessionItem} onLoadActivities={() => workspace.loadSessionActivityChoices(activeBundle)} onAddActivity={addDetailSessionActivity} onPreviewAdd={(selections) => workspace.buildSessionActivityAdditionPreview(activeBundle, selections)} onConfirmAdd={confirmDetailActivityAddition} onSaveItem={saveDetailSessionItem} onRemoveItem={removeDetailSessionItem} bundle={activeBundle} calendarEvents={workspace.calendarEvents} classes={agendaClasses} onAdjust={adjustSession} onClose={() => setDialog(null)} onOpenClassroom={openClassroom} onResolveGap={resolveSessionGap} />}
       {dialog === 'session-adjust' && activeBundle && <AgendaSessionAdjustDialog bundle={activeBundle} initialAction={adjustInitialAction} initialItemId={adjustItemId} onBuildContinuation={workspace.buildContinuationPreview} onBuildRecovery={workspace.buildAgendaRecoveryPreview} onBuildReplacement={workspace.buildSessionReplacementPreview} onLoadReplacementActivities={workspace.loadSessionReplacementActivities} onConfirmReplacement={workspace.confirmSessionReplacementPreview} onClose={() => setDialog(null)} onConfirmContinuation={workspace.confirmContinuationPreview} onConfirmRecovery={workspace.confirmAgendaRecoveryPreview} onLoadRecoveryOptions={workspace.loadAgendaRecoveryOptions} onSaved={setScheduleNotice} onStatus={(status) => workspace.saveSessionStatus(activeBundle, status)} />}
     </section>
   )

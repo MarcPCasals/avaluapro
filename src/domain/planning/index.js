@@ -15,3 +15,5 @@ export * from './sessionNotes.js'
 export * from './tutorialPlanning.js'
 export * from './agendaItems.js'
 export * from './sessionActivityChoices.js'
+
+export * from './sessionActivityInsertion.js'
