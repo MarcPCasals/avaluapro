@@ -4,6 +4,11 @@ import { calculateGrade, getNumericFromGrade } from '../../../lib/grades.js'
 import { getTutorialExemptSubjects } from '../../../lib/tutorialExemptions.js'
 
 export const REPORT_SCHEMA = 1
+export const BASE_MEETING_TOPICS = [
+  'Com ha anat el semestre en les diferents matèries?',
+  'Com se sent l’alumne al grup?',
+  'Què podem fer per ajudar-lo durant el proper semestre?',
+]
 export const RECORD_LABELS = {
   agenda: 'Notes a l’agenda', incident: 'Fulls d’incidents', 'classroom-expulsion': 'Expulsions d’aula',
   'center-expulsion': 'Expulsions de centre', doip: 'Actuacions de l’equip educatiu',
@@ -48,7 +53,7 @@ export function defaultReportConfig(now = new Date()) {
   const month = Number(today.slice(5, 7)), year = Number(today.slice(0, 4))
   const firstYear = month >= 8 ? year : year - 1
   const semester = month >= 2 && month <= 7 ? 2 : 1
-  return { schoolYear: `${firstYear}-${firstYear + 1}`, semester, moment: 'mid', startDate: `${semester === 1 ? firstYear : firstYear + 1}-${semester === 1 ? '09-01' : '02-01'}`, endDate: today, meetingDate: today, tutors: '', comment: '', agreements: '', reviewDate: '', selectedRecordIds: [], showPositiveNames: true, showSupportNames: true }
+  return { schoolYear: `${firstYear}-${firstYear + 1}`, semester, moment: 'mid', startDate: `${semester === 1 ? firstYear : firstYear + 1}-${semester === 1 ? '09-01' : '02-01'}`, endDate: today, meetingDate: today, tutors: '', comment: '', meetingTopics: [...BASE_MEETING_TOPICS], agreements: '', reviewDate: '', selectedRecordIds: [], showPositiveNames: true, showSupportNames: true }
 }
 export function validateReportConfig(config) {
   if (!/^\d{4}-\d{4}$/.test(config.schoolYear) || Number(config.schoolYear.slice(5)) !== Number(config.schoolYear.slice(0, 4)) + 1) throw new Error('Indica el curs amb el format 2026-2027.')
@@ -221,7 +226,7 @@ export function buildSemesterReport({ data, student, tutorialClass, config, id =
   const automaticIncidents = records.filter(item => item.type === 'incident' && item.automatic).length
   const report = { schemaVersion: REPORT_SCHEMA, id, classId: tutorialClass.id, studentId: student.id, studentName: student.name, className: tutorialClass.name, classCycle, classLevel: reportCycleForLevel(classLevel) === classCycle ? classLevel : null, schoolYear: config.schoolYear,
     semester: Number(config.semester), moment: config.moment, startDate: config.startDate, endDate: config.endDate, meetingDate: config.meetingDate, savedAt,
-    tutors: clean(config.tutors, 400), comment: clean(config.comment), meetingTopics: clean(config.meetingTopics, 240), agreements: clean(config.agreements), reviewDate: config.reviewDate || '',
+    tutors: clean(config.tutors, 400), comment: clean(config.comment), meetingTopics: Array.isArray(config.meetingTopics) ? config.meetingTopics.map(topic => topic.trim()).filter(Boolean) : clean(config.meetingTopics, 240), agreements: clean(config.agreements), reviewDate: config.reviewDate || '',
     academics, distribution: gradeDistribution(academics), exemptSubjects: getTutorialExemptSubjects(student).filter(subject => subject !== excludedSubject), social: socialSummary(data, student, tutorialClass, config),
     tracking: { counts, agendaWork, agendaBehavior, automaticIncidents, evidence,
       summary: records.length ? `${counts.agenda} notes a l’agenda (${agendaWork} de treball i ${agendaBehavior} de comportament), ${counts.incident} fulls d’incidents${automaticIncidents ? ` (${automaticIncidents} per acumulació de notes)` : ''}, ${counts['classroom-expulsion']} expulsions d’aula i ${counts['center-expulsion']} de centre. ${counts.doip} actuacions de l’equip educatiu.` : 'No consten registres tutorials en el període seleccionat.' },

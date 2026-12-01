@@ -61,7 +61,10 @@ export function SemesterReportDocument({report}) {
   {layout.tracking&&<section className="compact-region" style={position(layout.tracking.top,layout.tracking.height)}><h3>Seguiment tutorial</h3><p className="compact-lines five">{c.tracking}</p></section>}
   {layout.comment&&<section className="compact-region" style={position(layout.comment.top,layout.comment.height)}><h3>Valoració del tutor</h3><p className="compact-lines two">{report.comment}</p></section>}
   {layout.comparison&&<section className="compact-region" style={position(layout.comparison.top,layout.comparison.height)}><h3>Progressió respecte al primer semestre</h3><p className="compact-lines three">{c.comparison}</p></section>}
-  {layout.topics && <section className="compact-region" style={position(layout.topics.top,layout.topics.height)}><h3>Punts a tractar</h3><p className="compact-lines three">{c.topics}</p></section>}
+  {layout.topics && <section className="compact-region" style={position(layout.topics.top,layout.topics.height)}><h3>Punts a tractar</h3>{
+    c.legacyTopics ? <p className="compact-lines three">{c.legacyTopics}</p>
+      : <ul className="compact-topic-list">{c.topics.map((topic, i) => <li key={i}>· {topic}</li>)}</ul>
+  }</section>}
   <section className="compact-region compact-agreements" style={position(layout.agreementsTop-2,layout.writingTop-layout.agreementsTop+2)}><h3>Acords de la reunió</h3>{report.agreements?.trim()&&<p className="compact-lines two">{report.agreements}</p>}</section>
   <section className="compact-region compact-handwriting" aria-label="Espai per escriure els acords" style={position(layout.writingTop,layout.writingBottom-layout.writingTop)} />
   <p className="compact-region" style={position(254,6)}>Revisió dels acords: {reportDateLabel(report.reviewDate)} · Data: {reportDateLabel(report.meetingDate)}</p>

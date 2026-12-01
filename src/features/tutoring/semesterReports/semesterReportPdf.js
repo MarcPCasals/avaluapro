@@ -25,7 +25,8 @@ export function compactReportContent(report) {
     assessed: `Competències avaluades: ${report.distribution.total}/${report.academics.length}`,
     peers: names ? `Vincles positius per contrastar: ${names}${peers.length > 3 ? `; i ${peers.length - 3} més` : ''}.` : '',
     support: report.social.supportPeers?.length ? 'Vincles per acompanyar: ' + report.social.supportPeers.join(', ') + '.' : '',
-    topics: (report.meetingTopics || '').split(/\r?\n/).map(line => line.trim()).filter(Boolean).join(' · '),
+    topics: Array.isArray(report.meetingTopics) ? report.meetingTopics : [],
+    legacyTopics: typeof report.meetingTopics === 'string' ? report.meetingTopics.split(/\r?\n/).map(line => line.trim()).filter(Boolean).join(' · ') : '',
     tracking: parts.join(' '),
     comparison: report.comparison ? `${report.comparison.improved} competències milloren, ${report.comparison.stable} es mantenen i ${report.comparison.declined} baixen. Primer semestre → actual: ${['A','B','C','D'].map(g => `${g} ${report.comparison.distribution.percentages[g]}% → ${report.distribution.percentages[g]}%`).join(' · ')}. Només competències amb notes i situacions comparables.` : 'Encara no hi ha una versió guardada del primer semestre del mateix curs amb què comparar.',
   }
@@ -34,17 +35,25 @@ export function compactReportContent(report) {
 export function compactReportLayout(report, content = compactReportContent(report)) {
   const supportLines = content.support ? Math.max(2, Math.min(6, Math.ceil(content.support.length / 95))) : 0
   let cursor = 137 + supportLines * 3.6
-  const trackingLines = content.topics ? Math.min(5, Math.max(2, Math.ceil(content.tracking.length / 95))) : 5
+  const hasTopics = content.topics.length > 0 || Boolean(content.legacyTopics)
+  const trackingLines = hasTopics ? Math.min(5, Math.max(2, Math.ceil(content.tracking.length / 95))) : 5
   const tracking = content.tracking ? { top: cursor, height: 8 + trackingLines * 3 } : null
   if (tracking) cursor += tracking.height
-  const comment = report.comment?.trim() ? { top: cursor, height: content.topics ? 14 : 17 } : null
+  const comment = report.comment?.trim() ? { top: cursor, height: hasTopics ? 14 : 17 } : null
   if (comment) cursor += comment.height
-  const comparison = report.semester === 2 ? { top: cursor, height: content.topics ? 16 : 19 } : null
+  const comparison = report.semester === 2 ? { top: cursor, height: hasTopics ? 16 : 19 } : null
   if (comparison) cursor += comparison.height
-  const topics = content.topics ? { top: cursor, height: 16 } : null
+  const rowHeight = 3.8
+  const topics = hasTopics ? { top: cursor, height: content.legacyTopics ? 16 : 6 + content.topics.length * rowHeight, rowHeight } : null
+  const writingOffset = report.agreements?.trim() ? 13 : 5
+  // Reserva almenys una línia manuscrita fins i tot amb totes les seccions plenes.
+  const maxRows = Math.floor((251 - 2 - writingOffset - 3 - cursor - 6) / rowHeight)
+  if (content.topics.length > maxRows && content.topics.length) {
+    throw new Error(`A l’informe de ${report.studentName} hi caben ${maxRows} punts a tractar. Agrupa’n o treu-ne algun per mantenir una pàgina amb espai per als acords.`)
+  }
   if (topics) cursor += topics.height
   const agreementsTop = cursor + 2
-  const writingTop = agreementsTop + (report.agreements?.trim() ? 13 : 5)
+  const writingTop = agreementsTop + writingOffset
   return { supportLines, trackingLines, tracking, comment, comparison, topics, agreementsTop, writingTop, writingBottom: 251 }
 }
 export async function createSemesterReportsPdf(reports) {
@@ -99,11 +108,11 @@ export async function createSemesterReportsPdf(reports) {
     const areas = reportAreaProfile(rows)
     for (const { name: area, rows: areaRows } of areas) {
       const w = areaRows.length * unit
-      cell(area, x, 35, w, 9, { bold: true, fill: '#e8f0f0', size: areaRows.length <= 3 ? 5.2 : 6.1 })
+      cell(area, x, 35, w, 9, { bold: true, fill: '#e3e3e3', size: areaRows.length <= 3 ? 5.2 : 6.1 })
       let sx = x
       for (const subject of [...new Set(areaRows.map(row => row.subject))]) {
         const subjectRows = areaRows.filter(row => row.subject === subject)
-        cell(subject, sx, 44, subjectRows.length * unit, 10, { bold: true, fill: '#f3f7f7', size: subjectRows.length <= 2 ? 5.1 : 5.7 })
+        cell(subject, sx, 44, subjectRows.length * unit, 10, { bold: true, fill: '#f1f1f1', size: subjectRows.length <= 2 ? 5.1 : 5.7 })
         subjectRows.forEach((row, j) => {
           const cx = sx + j * unit
           cell(row.key.match(/__c\d+$/)?.[0].slice(2).toUpperCase() || '', cx, 54, unit, 5, { size: 6.1 })
@@ -178,7 +187,8 @@ export async function createSemesterReportsPdf(reports) {
     }
     if (layout.topics) {
       heading('Punts a tractar', layout.topics.top + 2)
-      fit(c.topics, left, layout.topics.top + 8, width, 3, 8)
+      if (c.legacyTopics) fit(c.legacyTopics, left, layout.topics.top + 8, width, 3, 8)
+      c.topics.forEach((topic, i) => fit(`· ${topic}`, left, layout.topics.top + 8 + i * layout.topics.rowHeight, width, 1, 8))
     }
     heading('Acords de la reunió', layout.agreementsTop)
     if (report.agreements?.trim()) fit(report.agreements, left, layout.agreementsTop + 6, width, 2, 8)

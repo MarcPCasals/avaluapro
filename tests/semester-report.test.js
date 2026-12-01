@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { semesterFixture as fixture } from '../assistencia/src/semesterReportsSynthetic.js'
 import { buildSemesterReport, compareSemesterReports, defaultReportConfig, findPreviousSemesterReport, gradeDistribution, reportAreaProfile, getSemesterReportTutors, prepareSemesterReportVersion, validateReportConfig } from '../src/features/tutoring/semesterReports/semesterReport.js'
-import { compactReportContent, createSemesterReportsPdf } from '../src/features/tutoring/semesterReports/semesterReportPdf.js'
+import { compactReportContent, compactReportLayout, createSemesterReportsPdf } from '../src/features/tutoring/semesterReports/semesterReportPdf.js'
 const config = { ...defaultReportConfig(new Date('2026-11-29T12:00:00Z')), tutors: 'Tutors ficticis', selectedRecordIds: ['r1', 'r4'] }
 const make = (data = fixture, overrides = {}) => buildSemesterReport({ data, student: data.students[0], tutorialClass: data.classes[0], config: { ...config, ...overrides }, savedAt: '2026-11-29T12:00:00Z' })
 
@@ -172,7 +172,7 @@ test('el resum tutorial omet els zeros i les estadístiques parcials de versions
 
 test('sense seguiment ni valoració el PDF no imprimeix els blocs buits i manté els acords', async () => {
   const data = { ...fixture, tutorialRecords: [], tasks: [], taskRecords: [], absenceRecords: [] }
-  const report = make(data)
+  const report = make(data, { meetingTopics: [] })
   assert.equal(compactReportContent(report).tracking, '')
   const doc = await createSemesterReportsPdf([report])
   const content = doc.internal.pages.flat().join('\n')
@@ -214,4 +214,22 @@ test('el PDF mostra només BE quan coincideix amb BP i BE/BP quan difereixen', a
   assert.equal(doc.getNumberOfPages(),1)
   const content=doc.internal.pages.flat().join('\n')
   assert.match(content,/D\/A/);assert.doesNotMatch(content,/B\/B/)
+})
+
+test('els punts de reunió es guarden per files i les versions anteriors conserven el seu text', async () => {
+  const defaults = make()
+  assert.equal(defaults.meetingTopics.length, 3)
+  const edited = make(fixture, { meetingTopics: [' Primer punt ', '', 'Segon punt', 'Tercer punt', 'Quart punt'] })
+  const saved = prepareSemesterReportVersion(edited, [], 'punts')
+  assert.deepEqual(saved.meetingTopics, ['Primer punt', 'Segon punt', 'Tercer punt', 'Quart punt'])
+  const legacy = { ...defaults, meetingTopics: 'Text anterior\nContinuació' }
+  const oldest = { ...defaults, meetingTopics: undefined }
+  const pdf = await createSemesterReportsPdf([defaults, saved, legacy, oldest])
+  assert.equal(pdf.getNumberOfPages(), 4)
+  const pages = pdf.internal.pages
+  for (const topic of saved.meetingTopics) assert.ok(pages[2].join('\n').includes(`(· ${topic}) Tj`))
+  assert.match(pages[3].join('\n'), /Text anterior · Continuació/)
+  assert.doesNotMatch(pages[4].join('\n'), /Punts a tractar/)
+  assert.ok(compactReportLayout(saved).writingTop < 240)
+  assert.throws(() => compactReportLayout({ ...saved, meetingTopics: Array(50).fill('Punt') }), /una pàgina/)
 })
