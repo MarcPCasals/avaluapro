@@ -746,3 +746,12 @@
 .agenda-session-gap-choice > div { gap: 8px; }
 .agenda-session-gap-choice p { margin: 0; font-size: 11px; line-height: 1.5; }
 .agenda-session-gap-choice button { justify-self: start; max-width: 100%; white-space: normal; text-align: left; }
+
+.agenda-multi-activities { max-height: 340px; overflow-y: auto; border: 1px solid var(--border, #e2e8f0); border-radius: 12px; }
+.agenda-multi-activity { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border-bottom: 1px solid var(--border, #e2e8f0); }
+.agenda-multi-activity:last-child { border-bottom: 0; }
+.agenda-multi-activity > label:first-child { display: flex; flex: 1; flex-direction: row; align-items: flex-start; gap: 10px; margin: 0; }
+.agenda-multi-activity input[type="checkbox"] { width: 18px; height: 18px; flex-shrink: 0; margin-top: 3px; }
+.agenda-multi-activity small { display: block; font-weight: 400; color: #64748b; }
+.agenda-multi-minutes { width: 90px; flex-shrink: 0; margin: 0; font-size: 12px; }
+.agenda-multi-minutes input { width: 100%; }

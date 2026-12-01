@@ -1383,7 +1383,7 @@ export function getAgendaReplacementActivityOptions({
 /** Substitueix una sessió sense alterar la programació mestra ni l'historial. */
 export function buildAgendaSessionReplacement({
   application, candidates = [], existingSessionBundles = [], options = {},
-  targetSessionId, title, plannedMinutes, disposition = 'postpone', replacementActivity = null, fixedToSession = false,
+  targetSessionId, title, plannedMinutes, disposition = 'postpone', replacementActivity = null, replacementActivities = null, fixedToSession = false,
 }) {
   const targetBundle = existingSessionBundles.find((bundle) =>
     bundle.session.id === targetSessionId && bundle.session.applicationId === application?.id)
@@ -1400,20 +1400,29 @@ export function buildAgendaSessionReplacement({
     throw new Error('Només es poden substituir sessions futures sense dades de classe.')
   }
   if (!['postpone', 'remove'].includes(disposition)) throw new Error('Cal decidir què fer amb les activitats previstes.')
-  const minutes = Number(plannedMinutes)
+  const selections = replacementActivities || [{ activity: replacementActivity, plannedMinutes, title }]
+  if (!selections.length || new Set(selections.map((selection) => selection.activity?.id)).size !== selections.length) {
+    throw new Error('Tria activitats diferents per substituir la sessió.')
+  }
+  const minutes = selections.reduce((total, selection) => total + Number(selection.plannedMinutes), 0)
   const capacity = Math.min(...targets.map((bundle) =>
     getProgrammableMinutes(bundle.session.durationMinutes, 5)
       - (bundle.session.babeliumEnabled ? BABELIUM_MINUTES : 0)
       - (bundle.items || []).filter(isFixedAgendaItem).reduce((total, item) => total + Number(item.plannedMinutes || 0), 0)))
-  if (!String(title || '').trim() || !Number.isFinite(minutes) || minutes <= 0 || minutes > capacity) {
-    throw new Error(`Cal indicar un títol i una durada entre 1 i ${capacity} minuts.`)
+  if (!Number.isFinite(minutes) || minutes <= 0 || minutes > capacity) {
+    throw new Error(`La durada total de les activitats ha de ser entre 1 i ${capacity} minuts.`)
   }
-  if (replacementActivity && (!replacementActivity.id
-    || replacementActivity.planningUnitId !== application.planningUnitId
-    || replacementActivity.type !== 'activity'
-    || !Number.isFinite(Number(replacementActivity.availableMinutes))
-    || minutes > Number(replacementActivity.availableMinutes))) {
-    throw new Error('L’activitat seleccionada no té prou minuts disponibles per a aquesta sessió.')
+  for (const selection of selections) {
+    const activity = selection.activity
+    const duration = Number(selection.plannedMinutes)
+    if (!String(activity?.title || selection.title || '').trim() || !Number.isFinite(duration) || duration <= 0) {
+      throw new Error('Cal indicar un títol i una durada positiva per a cada activitat.')
+    }
+    if (activity && (!activity.id || activity.planningUnitId !== application.planningUnitId
+      || (!selection.isRecovery && (activity.type !== 'activity'
+        || !Number.isFinite(Number(activity.availableMinutes)) || duration > Number(activity.availableMinutes))))) {
+      throw new Error('L’activitat seleccionada no té prou minuts disponibles per a aquesta sessió.')
+    }
   }
   const targetIds = new Set(targets.map((bundle) => bundle.session.id))
   const originalItems = targets.flatMap((bundle) => bundle.items || [])
@@ -1422,14 +1431,16 @@ export function buildAgendaSessionReplacement({
     session: bundle.session,
     items: [
       ...(bundle.items || []).filter((item) => isBabeliumItem(item) || isFixedAgendaItem(item)),
-      createSessionItem({
+      ...selections.map((selection, index) => createSessionItem({
         applicationId: application.id, ownerUid: application.ownerUid,
-        sessionId: bundle.session.id, type: 'activity', title: replacementActivity?.title || title.trim(),
-        sourceActivityId: replacementActivity?.id || null,
-        sourcePlanningUnitId: replacementActivity?.planningUnitId || null,
-        fixedToSession: replacementActivity ? undefined : fixedToSession,
-        plannedMinutes: minutes, order: Math.max(-1, ...(bundle.items || []).filter((item) => isBabeliumItem(item) || isFixedAgendaItem(item)).map((item) => Number(item.order) || 0)) + 1,
-      }, options),
+        sessionId: bundle.session.id, type: selection.activity?.type || 'activity',
+        title: selection.activity?.title || selection.title.trim(),
+        sourceActivityId: selection.activity?.id || null,
+        sourcePlanningUnitId: selection.activity?.planningUnitId || null,
+        fixedToSession: selection.activity ? undefined : fixedToSession,
+        plannedMinutes: Number(selection.plannedMinutes),
+        order: Math.max(-1, ...(bundle.items || []).filter((item) => isBabeliumItem(item) || isFixedAgendaItem(item)).map((item) => Number(item.order) || 0)) + 1 + index,
+      }, options)),
     ],
   }))
   const base = {
@@ -1441,13 +1452,14 @@ export function buildAgendaSessionReplacement({
   let adjustedBundles = existingSessionBundles
   const transferredOriginalItems = []
   const changedSourceSessions = []
-  if (replacementActivity) {
+  for (const { activity: replacementActivity, plannedMinutes: selectedMinutes, isRecovery } of selections) {
+    if (!replacementActivity || isRecovery) continue
     // Traslladem els minuts ja previstos; la resta del temps de l'activitat es conserva.
-    let remaining = minutes
+    let remaining = Number(selectedMinutes)
     const updatedById = new Map()
     // Una còpia tapada per una anul·lació no és progrés ni consumeix el trasllat.
     // La traiem sencera perquè una restauració posterior no dupliqui l'activitat.
-    for (const bundle of existingSessionBundles) {
+    for (const bundle of adjustedBundles) {
       if (bundle.session.applicationId !== application.id
         || !isUnperformedNoClassBundle(bundle, options.calendarEvents)) continue
       const obsolete = (bundle.items || []).filter((item) => item.sourceActivityId === replacementActivity.id && !isFixedAgendaItem(item))
@@ -1457,7 +1469,7 @@ export function buildAgendaSessionReplacement({
       updatedById.set(bundle.session.id, updated)
       changedSourceSessions.push({ ...updated, isExisting: true })
     }
-    const sourceGroups = groupParallelSessionBundles(existingSessionBundles
+    const sourceGroups = groupParallelSessionBundles(adjustedBundles
       .filter((bundle) => bundle.session.applicationId === application.id
         && !isUnperformedNoClassBundle(bundle, options.calendarEvents))
       .sort((left, right) => left.session.startsAt.localeCompare(right.session.startsAt)))
@@ -1491,7 +1503,7 @@ export function buildAgendaSessionReplacement({
         if (!targetIds.has(bundle.session.id)) changedSourceSessions.push({ ...updated, isExisting: true })
       }
     }
-    adjustedBundles = existingSessionBundles.map((bundle) => updatedById.get(bundle.session.id) || bundle)
+    adjustedBundles = adjustedBundles.map((bundle) => updatedById.get(bundle.session.id) || bundle)
   }
   let reflow = base
   if (disposition === 'postpone') {
@@ -1512,10 +1524,11 @@ export function buildAgendaSessionReplacement({
       sessions: [...replacementSessions, ...reflow.sessions],
     }
   }
-  if (replacementActivity) {
+  for (const { activity: replacementActivity } of selections) {
+    if (!replacementActivity) continue
     const rewrittenIds = new Set(reflow.sessions.map((bundle) => bundle.session.id))
     const deletedIds = new Set(reflow.removedSessions.map((session) => session.id))
-    reflow.sessions.push(...changedSourceSessions.filter((bundle) =>
+    reflow.sessions.push(...[...new Map(changedSourceSessions.map((bundle) => [bundle.session.id, bundle])).values()].filter((bundle) =>
       !rewrittenIds.has(bundle.session.id) && !deletedIds.has(bundle.session.id)))
     // L'element traslladat conserva el vincle a materials i al seguiment de la UP.
     const changedBySessionId = new Map(reflow.sessions.map((bundle) => [bundle.session.id, bundle]))
@@ -1557,7 +1570,7 @@ export function buildAgendaSessionReplacement({
     reflow.removedItems = [...new Map([...reflow.removedItems, ...transferredOriginalItems]
       .map((item) => [item.id, item])).values()]
   }
-  return { ...reflow, kind: 'agenda-replacement', disposition, targetBundle, replacementActivity }
+  return { ...reflow, kind: 'agenda-replacement', disposition, targetBundle, replacementActivity, replacementActivities: selections }
 }
 
 /** Substitueix un fragment futur i compacta tota la cronologia posterior. */

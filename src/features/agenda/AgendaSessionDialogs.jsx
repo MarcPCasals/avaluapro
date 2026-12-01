@@ -3,7 +3,6 @@ import {
   AlertTriangle, ArrowRight, CalendarX2, CheckCircle2, Clock3, Edit3, Loader2,
   History, RotateCcw,
 } from 'lucide-react'
-import { FormattedText } from '../../components/FormattedText'
 import { isFixedAgendaItem } from '../../domain/planning/agendaItems'
 import { BABELIUM_MINUTES } from '../../domain/planning/babelium'
 import { Modal } from '../../components/Modal'
@@ -14,6 +13,21 @@ import { AgendaSessionDetail } from './AgendaSessionViews'
 function dateLabel(startsAt) {
   return new Intl.DateTimeFormat('ca-AD', { day: 'numeric', month: 'short', weekday: 'short' })
     .format(new Date(`${String(startsAt).slice(0, 10)}T12:00:00`))
+}
+
+function ActivityMultiSelect({ activities, selections, onChange, busy, single = false }) {
+  return <div className="agenda-multi-activities">{activities.map((activity) => {
+    const selected = selections.find((selection) => selection.id === activity.id)
+    const available = activity.availableMinutes ?? activity.plannedMinutes ?? 15
+    return <div className="agenda-multi-activity" key={activity.id}>
+      <label><input type="checkbox" disabled={busy || available <= 0} checked={Boolean(selected)} onChange={(event) => onChange(event.target.checked
+        ? [...(single ? [] : selections), { id: activity.id, plannedMinutes: available }]
+        : selections.filter((selection) => selection.id !== activity.id))} />
+        <span>{activity.code ? `${activity.code} · ` : ''}{activity.title}<small>{activity.lastStartsAt ? dateLabel(activity.lastStartsAt) : activity.isManuallyCompleted ? 'Feta' : `${available} min disponibles`}</small></span>
+      </label>
+      {selected && <label className="agenda-multi-minutes"><span>{selections.indexOf(selected) + 1}. · Minuts</span><input aria-label={`Minuts de ${activity.title}`} disabled={busy} min="1" max={activity.availableMinutes ?? undefined} type="number" value={selected.plannedMinutes} onChange={(event) => onChange(selections.map((selection) => selection.id === activity.id ? { ...selection, plannedMinutes: event.target.value } : selection))} /></label>}
+    </div>
+  })}</div>
 }
 
 export function AgendaSessionDetailDialog({ bundle, calendarEvents, classes, onAdjust, onClose, onOpenClassroom, onRemoveItem, onSaveItem, onMoveItem, onResolveGap, onLoadActivities, onAddActivity }) {
@@ -53,9 +67,9 @@ export function AgendaSessionAdjustDialog({
   const [replacementFixed, setReplacementFixed] = useState(false)
   const [replacementText, setReplacementText] = useState('')
   const customReplacement = replacementSource === 'custom'
-  const [replacementActivityId, setReplacementActivityId] = useState('')
+  const [replacementSelections, setReplacementSelections] = useState([])
   const [replacementSearch, setReplacementSearch] = useState('')
-  const selectedReplacementActivity = replacementActivities.find((activity) => activity.id === replacementActivityId)
+  const replacementTotal = replacementSelections.reduce((total, selection) => total + Number(selection.plannedMinutes || 0), 0)
   const matchingReplacementActivities = replacementActivities.filter((activity) =>
     `${activity.code} ${activity.title}`.toLocaleLowerCase('ca').includes(replacementSearch.trim().toLocaleLowerCase('ca')))
 
@@ -72,8 +86,8 @@ export function AgendaSessionAdjustDialog({
   const [continuationMinutes, setContinuationMinutes] = useState(item?.plannedMinutes || 15)
   const [continuationPreview, setContinuationPreview] = useState(null)
   const [recoveryOptions, setRecoveryOptions] = useState([])
-  const [recoveryItemId, setRecoveryItemId] = useState('')
-  const [recoveryMinutes, setRecoveryMinutes] = useState(15)
+  const [recoverySelections, setRecoverySelections] = useState([])
+  const recoveryTotal = recoverySelections.reduce((total, selection) => total + Number(selection.plannedMinutes || 0), 0)
   const [recoveryPreview, setRecoveryPreview] = useState(null)
   const [recoveryLoading, setRecoveryLoading] = useState(false)
   const [dialogOpenedAt] = useState(() => Date.now())
@@ -84,9 +98,6 @@ export function AgendaSessionAdjustDialog({
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const movesFromFutureSession = canReplace
-  const recoveryItem = recoveryOptions.find((candidate) => candidate.id === recoveryItemId)
-    || recoveryOptions[0]
-    || null
 
   const selectItem = (nextId) => {
     const nextItem = editableItems.find((candidate) => candidate.id === nextId)
@@ -104,6 +115,7 @@ export function AgendaSessionAdjustDialog({
       onClose()
     } catch (operationError) {
       if (action === 'replacement') setReplacementPreview(null)
+      if (action === 'recovery') setRecoveryPreview(null)
       setError(operationError.message || 'No s’ha pogut aplicar el canvi.')
     } finally {
       setBusy(false)
@@ -130,21 +142,14 @@ export function AgendaSessionAdjustDialog({
       .finally(() => { if (!cancelled) setReplacementActivitiesLoading(false) })
     return () => { cancelled = true }
   }, [action, bundle, onLoadReplacementActivities, replacementActivitiesLoaded])
-  const selectReplacementActivity = (id) => {
-    setReplacementActivityId(id)
-    setReplacementPreview(null)
-    const activity = replacementActivities.find((candidate) => candidate.id === id)
-    if (activity) setReplacementMinutes(Math.min(activity.availableMinutes,
-      replacementCapacity))
-  }
-
   const previewReplacement = async () => {
     setBusy(true)
     setError('')
     try {
       setReplacementPreview(await onBuildReplacement(bundle, {
-        plannedMinutes: Number(replacementMinutes), disposition, replacementActivityId: customReplacement ? '' : replacementActivityId,
-        title: customReplacement ? replacementText : selectedReplacementActivity?.title,
+        plannedMinutes: Number(replacementMinutes), disposition,
+        replacementSelections: customReplacement ? null : replacementSelections,
+        title: replacementText,
         fixedToSession: customReplacement && replacementFixed,
       }))
     } catch (previewError) {
@@ -165,12 +170,6 @@ export function AgendaSessionAdjustDialog({
       setBusy(false)
     }
   }
-  const selectRecoveryItem = (nextId) => {
-    const nextItem = recoveryOptions.find((candidate) => candidate.id === nextId)
-    setRecoveryItemId(nextId)
-    setRecoveryMinutes(nextItem?.plannedMinutes || 15)
-    setRecoveryPreview(null)
-  }
   const openRecovery = async () => {
     setAction('recovery')
     if (recoveryOptions.length > 0 || recoveryLoading || !onLoadRecoveryOptions) return
@@ -179,11 +178,6 @@ export function AgendaSessionAdjustDialog({
     try {
       const options = await onLoadRecoveryOptions(bundle)
       setRecoveryOptions(options)
-      const first = options[0]
-      if (first) {
-        setRecoveryItemId(first.id)
-        setRecoveryMinutes(first.plannedMinutes || 15)
-      }
     } catch (loadError) {
       setError(loadError.message || 'No s’han pogut carregar les activitats anteriors.')
     } finally {
@@ -194,7 +188,13 @@ export function AgendaSessionAdjustDialog({
     setBusy(true)
     setError('')
     try {
-      setRecoveryPreview(await onBuildRecovery(bundle, recoveryItem, Number(recoveryMinutes)))
+      if (canReplace) {
+        setRecoveryPreview(await onBuildReplacement(bundle, { recoverySelections, disposition: 'postpone' }))
+      } else {
+        const selection = recoverySelections[0]
+        const recoveryItem = recoveryOptions.find((candidate) => candidate.id === selection?.id)
+        setRecoveryPreview(await onBuildRecovery(bundle, recoveryItem, Number(selection?.plannedMinutes)))
+      }
     } catch (previewError) {
       setError(previewError.message || 'No s’ha pogut preparar el reajustament.')
     } finally {
@@ -217,21 +217,21 @@ export function AgendaSessionAdjustDialog({
       </section>}
 
       {action === 'replacement' && <section className="agenda-adjust-panel" role="tabpanel">
-        <div className="agenda-adjust-heading"><Edit3 size={21} /><div><strong>Triar una activitat per a aquesta sessió</strong><p>{dateLabel(bundle.session.startsAt)} · {String(bundle.session.startsAt).slice(11, 16)}</p></div></div>
+        <div className="agenda-adjust-heading"><Edit3 size={21} /><div><strong>Triar activitats per a aquesta sessió</strong><p>{dateLabel(bundle.session.startsAt)} · {String(bundle.session.startsAt).slice(11, 16)}</p></div></div>
         <label>Tipus d’activitat<select disabled={busy} value={replacementSource} onChange={(event) => { setReplacementSource(event.target.value); setReplacementPreview(null) }}><option value="planning">Activitat de la Programació</option><option value="custom">Activitat pròpia · només en aquesta sessió</option></select></label>
         {customReplacement && <><label>Què faràs a classe?<textarea disabled={busy} value={replacementText} onChange={(event) => { setReplacementText(event.target.value); setReplacementPreview(null) }} /></label><label><input type="checkbox" checked={replacementFixed} disabled={busy} onChange={(event) => { setReplacementFixed(event.target.checked); setReplacementPreview(null) }} />Fixar al dia i l’hora d’aquesta sessió</label><p>Si la fixes, els reajustaments no la traslladaran. No modifica la Programació.</p></>}
         {!customReplacement && (replacementActivitiesLoading ? <p role="status"><Loader2 className="spin" size={16} /> Carregant les activitats de la Programació…</p> : <>
           <label>Cercar per codi o títol<input disabled={busy} placeholder="A13" value={replacementSearch} onChange={(event) => setReplacementSearch(event.target.value)} /></label>
-          <label>Activitat de la Programació<select disabled={busy} value={replacementActivityId} onChange={(event) => selectReplacementActivity(event.target.value)}><option value="">Tria una activitat</option>{[...new Map([...(selectedReplacementActivity ? [selectedReplacementActivity] : []), ...matchingReplacementActivities].map((activity) => [activity.id, activity])).values()].map((activity) => <option disabled={activity.availableMinutes <= 0} key={activity.id} value={activity.id}>{activity.code} · {activity.title} · {activity.availableMinutes > 0 ? `${activity.availableMinutes} min disponibles` : 'Sense minuts pendents'}</option>)}</select></label>
+          <ActivityMultiSelect activities={matchingReplacementActivities} selections={replacementSelections} busy={busy} onChange={(selections) => { setReplacementSelections(selections); setReplacementPreview(null) }} />
           {matchingReplacementActivities.length === 0 && <p>No hi ha activitats que coincideixin amb aquesta cerca.</p>}
-          {selectedReplacementActivity && <div className="agenda-adjust-preview"><CheckCircle2 size={18} /><div><strong>{selectedReplacementActivity.code} · {selectedReplacementActivity.title}</strong>{selectedReplacementActivity.description && <FormattedText as="p" text={selectedReplacementActivity.description} />}<p>Conserva els materials i el vincle amb l’activitat original. Si ja estava prevista més endavant, se’n traslladaran els minuts triats per evitar duplicar-la.</p>{Number(replacementMinutes) < selectedReplacementActivity.availableMinutes && <p>Només en faràs {replacementMinutes || '—'} minuts en aquesta sessió. La resta manté la seva previsió o queda pendent de calendaritzar.</p>}</div></div>}
+          <p>{replacementSelections.length} activitats seleccionades · {replacementTotal} / {replacementCapacity} min. S’aplicaran en l’ordre de selecció.</p>
         </>)}
-        <label>Minuts previstos<input disabled={busy} min="1" max={Math.min(replacementCapacity, customReplacement ? Infinity : selectedReplacementActivity?.availableMinutes || 0)} type="number" value={replacementMinutes} onChange={(event) => { setReplacementMinutes(event.target.value); setReplacementPreview(null) }} /></label>
+        {customReplacement && <label>Minuts previstos<input disabled={busy} min="1" max={replacementCapacity} type="number" value={replacementMinutes} onChange={(event) => { setReplacementMinutes(event.target.value); setReplacementPreview(null) }} /></label>}
         {fixedMinutes > 0 && <p>Les activitats fixades es mantenen en aquesta sessió ({fixedMinutes} min). Queden {replacementCapacity} min per a la substitució.</p>}
         <label>Què fem amb les activitats previstes?<select disabled={busy} value={disposition} onChange={(event) => { setDisposition(event.target.value); setReplacementPreview(null) }}><option value="postpone">Ajornar-les a les classes següents</option><option value="remove">Retirar-les de la cronologia</option></select></label>
         <div className="agenda-adjust-preview"><ArrowRight size={18} /><div><strong>{disposition === 'postpone' ? 'El contingut passarà a les classes següents' : 'Les sessions següents conservaran la seva distribució'}</strong><p>{disposition === 'postpone' ? 'Les activitats d’aquesta sessió es traslladaran a la següent classe disponible i la resta es reajustarà en cadena.' : 'Es retirarà només el contingut previst d’aquesta sessió.'} L’ajornament reajusta les sessions de la mateixa UP. La Programació original es conserva. Si hi ha Babelium, es manté a la sessió.</p></div></div>
         {replacementPreview && <div className="agenda-continuation-preview"><header><CheckCircle2 size={17} /><strong>{replacementPreview.sessions.length} {replacementPreview.sessions.length === 1 ? 'sessió afectada' : 'sessions afectades'}</strong></header>{replacementPreview.sessions.map((candidate) => <div key={candidate.session.id}><span>{dateLabel(candidate.session.startsAt)} · {String(candidate.session.startsAt).slice(11, 16)}</span><strong>{candidate.items.map((current) => `${current.title} · ${current.plannedMinutes || 0} min`).join(' · ') || 'Sessió sense activitats previstes'}</strong><small>{candidate.isExisting ? 'Sessió reajustada' : 'Nova sessió necessària'}</small></div>)}{replacementPreview.removedSessions.length > 0 && <p>{replacementPreview.removedSessions.length} sessions buides es retiraran de la cronologia.</p>}</div>}
-        {replacementPreview ? <button className="primary-action" disabled={busy || !canReplace} onClick={() => execute(() => onConfirmReplacement(replacementPreview), 'Sessió substituïda i cronologia actualitzada.')} type="button">{busy && <Loader2 className="spin" size={16} />}Confirmar substitució</button> : <button className="secondary-action" disabled={busy || (!customReplacement && replacementActivitiesLoading) || !canReplace || (customReplacement ? !replacementText.trim() : (!selectedReplacementActivity || selectedReplacementActivity.availableMinutes <= 0)) || !Number.isFinite(Number(replacementMinutes)) || Number(replacementMinutes) <= 0} onClick={previewReplacement} type="button">{busy ? <Loader2 className="spin" size={16} /> : <ArrowRight size={16} />}Previsualitzar canvi</button>}
+        {replacementPreview ? <button className="primary-action" disabled={busy || !canReplace} onClick={() => execute(() => onConfirmReplacement(replacementPreview), 'Sessió substituïda i cronologia actualitzada.')} type="button">{busy && <Loader2 className="spin" size={16} />}Confirmar substitució</button> : <button className="secondary-action" disabled={busy || (!customReplacement && replacementActivitiesLoading) || !canReplace || (customReplacement ? (!replacementText.trim() || !Number.isFinite(Number(replacementMinutes)) || Number(replacementMinutes) <= 0 || Number(replacementMinutes) > replacementCapacity) : (!replacementSelections.length || replacementSelections.some((selection) => !Number.isFinite(Number(selection.plannedMinutes)) || Number(selection.plannedMinutes) <= 0) || replacementTotal > replacementCapacity))} onClick={previewReplacement} type="button">{busy ? <Loader2 className="spin" size={16} /> : <ArrowRight size={16} />}Previsualitzar canvi</button>}
       </section>}
 
       {action === 'continuation' && item && <section className="agenda-adjust-panel" role="tabpanel">
@@ -242,11 +242,12 @@ export function AgendaSessionAdjustDialog({
       </section>}
 
       {action === 'recovery' && <section className="agenda-adjust-panel" role="tabpanel">
-        {recoveryLoading ? <div className="agenda-adjust-preview"><Loader2 className="spin" size={18} /><div><strong>Carregant les activitats anteriors</strong><p>Busquem les activitats fetes i les activitats anteriors del grup.</p></div></div> : recoveryItem ? <>
-          <label>Activitat anterior<select value={recoveryItem.id} onChange={(event) => selectRecoveryItem(event.target.value)}>{recoveryOptions.map((candidate) => <option key={candidate.id} value={candidate.id}>{candidate.title} · {candidate.sourcePlanningUnitLabel || 'UP anterior'}{candidate.isManuallyCompleted ? ' · Feta' : candidate.lastStartsAt ? ` · ${dateLabel(candidate.lastStartsAt)}` : ' · Programació'}{candidate.plannedMinutes ? ` · ${candidate.plannedMinutes} min` : ''}</option>)}</select></label>
-          <label>Minuts que hi dedicaràs ara<input min="1" type="number" value={recoveryMinutes} onChange={(event) => { setRecoveryMinutes(event.target.value); setRecoveryPreview(null) }} /></label>
-          {!recoveryPreview ? <div className="agenda-adjust-preview"><History size={18} /><div><strong>{bundle.session.status === 'held' ? 'Corregirà l’activitat de la sessió actual' : 'Es posarà abans del que hi havia previst'}</strong><p>{bundle.session.status === 'held' ? `«${recoveryItem.title}» substituirà l’activitat que constava avui. Es conservaran l’assistència, les notes i el seguiment, i el contingut desplaçat passarà a les sessions següents.` : `«${recoveryItem.title}» obrirà aquesta sessió. Si ja estava plena, les activitats actuals avançaran automàticament a les sessions següents.`} La Programació no canviarà.</p></div></div> : <div className="agenda-continuation-preview"><header><CheckCircle2 size={17} /><strong>{recoveryPreview.sessions.length} sessions reajustades</strong></header>{recoveryPreview.sessions.map((candidate) => <div key={candidate.session.id}><span>{dateLabel(candidate.session.startsAt)} · {String(candidate.session.startsAt).slice(11, 16)}</span><strong>{candidate.items.map((current) => current.title).join(' · ')}</strong><small>{candidate.session.id === bundle.session.id && recoveryPreview.correctCurrentSession ? 'Corregeix la sessió actual i conserva les seves dades' : candidate.isExisting ? 'Reutilitza la sessió prevista' : 'Crea la sessió que absorbeix l’efecte dominó'}</small></div>)}</div>}
-          {recoveryPreview ? <button className="primary-action" disabled={busy} onClick={() => execute(() => onConfirmRecovery(recoveryPreview), 'Activitat anterior recuperada i cronologia reajustada només a l’Agenda.')} type="button">{busy && <Loader2 className="spin" size={16} />}Confirmar reajustament</button> : <button className="secondary-action" disabled={busy || Number(recoveryMinutes) <= 0} onClick={previewRecovery} type="button">{busy ? <Loader2 className="spin" size={16} /> : <History size={16} />}Previsualitzar l’efecte dominó</button>}
+        {recoveryLoading ? <div className="agenda-adjust-preview"><Loader2 className="spin" size={18} /><div><strong>Carregant les activitats anteriors</strong><p>Busquem les activitats fetes i les activitats anteriors del grup.</p></div></div> : recoveryOptions.length > 0 ? <>
+          {!canReplace && <p>En una sessió amb dades de classe pots corregir una activitat. Per recuperar-ne diverses alhora, tria una sessió prevista.</p>}
+          <ActivityMultiSelect activities={recoveryOptions} selections={recoverySelections} busy={busy} single={!canReplace} onChange={(selections) => { setRecoverySelections(selections); setRecoveryPreview(null) }} />
+          <p>{recoverySelections.length} activitats seleccionades · {recoveryTotal}{canReplace ? ` / ${replacementCapacity}` : ''} min. S’aplicaran en l’ordre de selecció.</p>
+          {!recoveryPreview ? <div className="agenda-adjust-preview"><History size={18} /><div><strong>{canReplace ? 'Substituiran el contingut previst de la sessió' : 'Corregirà l’activitat de la sessió actual'}</strong><p>Les activitats desplaçades passaran a les sessions següents en un sol reajustament. La Programació no canviarà.</p></div></div> : <div className="agenda-continuation-preview"><header><CheckCircle2 size={17} /><strong>{recoveryPreview.sessions.length} sessions reajustades</strong></header>{recoveryPreview.sessions.map((candidate) => <div key={candidate.session.id}><span>{dateLabel(candidate.session.startsAt)} · {String(candidate.session.startsAt).slice(11, 16)}</span><strong>{candidate.items.map((current) => current.title).join(' · ')}</strong><small>{candidate.session.id === bundle.session.id && recoveryPreview.correctCurrentSession ? 'Corregeix la sessió actual i conserva les seves dades' : candidate.isExisting ? 'Reutilitza la sessió prevista' : 'Crea la sessió que absorbeix l’efecte dominó'}</small></div>)}</div>}
+          {recoveryPreview ? <button className="primary-action" disabled={busy} onClick={() => execute(() => (recoveryPreview.kind === 'agenda-replacement' ? onConfirmReplacement : onConfirmRecovery)(recoveryPreview), 'Activitats recuperades i cronologia reajustada.')} type="button">{busy && <Loader2 className="spin" size={16} />}Confirmar reajustament</button> : <button className="secondary-action" disabled={busy || !recoverySelections.length || recoverySelections.some((selection) => !Number.isFinite(Number(selection.plannedMinutes)) || Number(selection.plannedMinutes) <= 0) || (canReplace && recoveryTotal > replacementCapacity)} onClick={previewRecovery} type="button">{busy ? <Loader2 className="spin" size={16} /> : <History size={16} />}Previsualitzar l’efecte dominó</button>}
         </> : <div className="agenda-adjust-preview warning"><AlertTriangle size={18} /><div><strong>No hi ha cap activitat anterior disponible</strong><p>Aquesta opció apareixerà quan el grup tingui una activitat marcada com a feta o una activitat prèvia en alguna UP del curs.</p></div></div>}
       </section>}
 

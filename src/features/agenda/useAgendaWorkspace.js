@@ -1886,14 +1886,19 @@ export function useAgendaWorkspace(user, classes = []) {
       applicationId: bundle.application.id, classId: bundle.session.classId,
       planningUnitId: bundle.planningUnit.id,
     })
-    const replacementActivity = changes.replacementActivityId
-      ? getAgendaReplacementActivityOptions({ ...setup,
-          targetSessionId: bundle.session.id, options: { now: new Date().toISOString(), calendarEvents: setup.calendarEvents } })
-          .find((activity) => activity.id === changes.replacementActivityId)
-      : null
-    if (changes.replacementActivityId && !replacementActivity) {
-      throw new Error('L’activitat seleccionada ja no està disponible a la Programació.')
-    }
+    const choices = getAgendaReplacementActivityOptions({ ...setup,
+      targetSessionId: bundle.session.id, options: { now: new Date().toISOString(), calendarEvents: setup.calendarEvents } })
+    const recoveryChoices = changes.recoverySelections ? await loadAgendaRecoveryOptions(bundle) : []
+    const requests = changes.recoverySelections || changes.replacementSelections
+      || (changes.replacementActivityId ? [{ id: changes.replacementActivityId, plannedMinutes: changes.plannedMinutes }] : null)
+    const replacementActivities = requests?.map((request) => {
+      const isRecovery = Boolean(changes.recoverySelections)
+      const source = (isRecovery ? recoveryChoices : choices).find((activity) => activity.id === request.id)
+      if (!source) throw new Error('Una activitat seleccionada ja no està disponible. Torna a obrir la selecció.')
+      return { activity: isRecovery ? { ...source.sourceActivity, id: source.sourceActivityId,
+        title: source.title, type: source.type, planningUnitId: source.sourcePlanningUnitId } : source,
+        plannedMinutes: Number(request.plannedMinutes), isRecovery }
+    })
     const occupiedCandidateKeys = setup.existingSessions.map((session) => getSessionCandidateKey({
       calendarEventId: session.calendarEventId, date: String(session.startsAt).slice(0, 10),
       startsAt: session.startsAt, timetableSlotId: session.timetableSlotId,
@@ -1931,12 +1936,11 @@ export function useAgendaWorkspace(user, classes = []) {
     const preview = buildAgendaSessionReplacement({
       application: setup.application, candidates: availableCandidates,
       existingSessionBundles: setup.existingSessionBundles, options: { now: new Date().toISOString(), calendarEvents: setup.calendarEvents },
-      targetSessionId: bundle.session.id, ...changes, replacementActivity,
-      title: replacementActivity?.title || changes.title,
+      targetSessionId: bundle.session.id, ...changes, replacementActivities,
     })
     if (preview.unscheduled.length) throw new Error('No hi ha prou classes disponibles per ajornar tot el contingut. No s’ha desat cap canvi.')
     return { ...preview, setup }
-  }, [activeAcademicYear, loadAccessiblePlanningApplications, loadSchedulingSetup, repository])
+  }, [activeAcademicYear, loadAccessiblePlanningApplications, loadAgendaRecoveryOptions, loadSchedulingSetup, repository])
 
   /** Desa qualsevol reajustament en cadena només dins de l'Agenda del grup. */
   const persistAgendaReflowPreview = useCallback(async (preview) => {

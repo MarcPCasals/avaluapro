@@ -243,3 +243,57 @@ for (const halfGroups of [false, true]) {
     assert.deepEqual(data,original)
   })
 }
+
+test('diverses activitats es traslladen juntes sense duplicar minuts i en l’ordre triat', () => {
+  const data = input()
+  const future = data.existingSessionBundles[1]
+  future.items = ['B', 'C'].map((id, index) => createSessionItem({
+    id: `future-${id}`, ownerUid: application.ownerUid, applicationId: application.id,
+    sessionId: future.session.id, sourceActivityId: id, title: id, type: 'activity',
+    order: index, plannedMinutes: 25,
+  }, options))
+  const before = structuredClone(data.existingSessionBundles)
+  const selections = ['C', 'B'].map((id) => ({ activity: { id, title: id,
+    type: 'activity', planningUnitId: application.planningUnitId, availableMinutes: 25 }, plannedMinutes: 20 }))
+  for (const disposition of ['postpone', 'remove']) {
+    const preview = buildAgendaSessionReplacement({ ...data, disposition, replacementActivities: selections })
+    assert.deepEqual(preview.sessions.find((b) => b.session.id === 'first').items.map((i) => [i.title, i.plannedMinutes]), [['C', 20], ['B', 20]])
+    const byId = new Map(data.existingSessionBundles.map((b) => [b.session.id, b]))
+    for (const session of preview.removedSessions) byId.delete(session.id)
+    for (const b of preview.sessions) byId.set(b.session.id, b)
+    for (const id of ['B', 'C']) assert.equal([...byId.values()].flatMap((b) => b.items)
+      .filter((i) => i.sourceActivityId === id).reduce((sum, i) => sum + i.plannedMinutes, 0), 25)
+    assert.equal(new Set(preview.sessions.map((b) => b.session.id)).size, preview.sessions.length)
+    assert.deepEqual(data.existingSessionBundles, before)
+  }
+})
+
+test('recuperar diverses activitats fetes substitueix la sessió amb un sol efecte dominó', () => {
+  const preview = buildAgendaSessionReplacement(input({ replacementActivities: [
+    { activity: { id: 'past-1', title: 'Anterior 1', type: 'activity', planningUnitId: application.planningUnitId }, plannedMinutes: 15, isRecovery: true },
+    { activity: { id: 'past-2', title: 'Anterior 2', type: 'activity', planningUnitId: application.planningUnitId }, plannedMinutes: 20, isRecovery: true },
+  ] }))
+  assert.deepEqual(preview.sessions.map((b) => b.items.map((i) => i.title)), [['Anterior 1', 'Anterior 2'], ['A'], ['B']])
+  assert.equal(preview.unscheduled.length, 0)
+})
+
+test('la selecció múltiple rebutja sumes excessives, minuts invàlids i activitats repetides', () => {
+  const activity = { id: 'B', title: 'B', type: 'activity', planningUnitId: application.planningUnitId, availableMinutes: 55 }
+  for (const selections of [[], [{ activity, plannedMinutes: 56 }], [{ activity, plannedMinutes: 0 }],
+    [{ activity, plannedMinutes: 10 }, { activity, plannedMinutes: 10 }],
+    [{ activity, plannedMinutes: 30 }, { activity: { ...activity, id: 'C' }, plannedMinutes: 30 }]]) {
+    assert.throws(() => buildAgendaSessionReplacement(input({ replacementActivities: selections })))
+  }
+})
+
+test('dues activitats seleccionades s’apliquen als dos mitjos grups amb el mateix ordre', () => {
+  const data = input({ disposition: 'remove', existingSessionBundles: [
+    bundle('first', '2026-10-02', 'A', { subgroupId: 'A', parallelProgrammingKey: 'pair' }),
+    bundle('paired', '2026-10-02', 'A', { subgroupId: 'B', parallelProgrammingKey: 'pair', startsAt: '2026-10-02T11:00:00' }),
+  ], replacementActivities: ['X', 'Y'].map((id) => ({ activity: {
+    id, title: id, type: 'activity', planningUnitId: application.planningUnitId,
+  }, plannedMinutes: 20, isRecovery: true })) })
+  const preview = buildAgendaSessionReplacement(data)
+  assert.deepEqual(preview.sessions.map((b) => b.items.map((i) => i.title)), [['X', 'Y'], ['X', 'Y']])
+  for (const b of preview.sessions) assert.deepEqual(b.items.map((i) => [i.segmentIndex, i.segmentCount]), [[1, 1], [1, 1]])
+})
