@@ -28,7 +28,7 @@ import {
 import { PLANNING_SYNC_LABELS, PLANNING_SYNC_STATES } from '../../data/sync/planningSync'
 import { getAgendaSessionItemRemovalState } from '../../lib/agendaToday'
 import { selectPriorTemporalUnitCleanup } from './temporalUnitCleanup.js'
-import { getManuallyCompletedRecoveryOptions } from './agendaRecoveryOptions.js'
+import { getManuallyCompletedRecoveryOptions, getRecoveryPlanningUnits, sortAgendaRecoveryOptions } from './agendaRecoveryOptions.js'
 import { CROSS_DEVICE_REFRESH_EVENT } from '../../lib/crossDeviceRefresh'
 import {
   buildSchedulingPersistenceEntries,
@@ -1616,8 +1616,7 @@ export function useAgendaWorkspace(user, classes = []) {
   const loadAgendaRecoveryOptions = useCallback(async (bundle) => {
     if (!repository || !activeAcademicYear) return []
     const latestByActivityId = new Map()
-    const visibleUnits = allPlanningUnits.filter((unit) => unit.ownerUid === user?.uid
-      || unit.accessByEmail?.[userEmail]?.role === 'tutoringCollaborator')
+    const visibleUnits = getRecoveryPlanningUnits(allPlanningUnits, bundle, user, userEmail)
     const histories = await Promise.all(visibleUnits.map(async (unit) => {
       const applicationManagerUid = unit.tutoringSpaceId ? user.uid : ''
       const [applicationResult, structureResult] = await Promise.all([
@@ -1774,18 +1773,7 @@ export function useAgendaWorkspace(user, classes = []) {
         })
       }
     })
-    return [...latestByActivityId.values()]
-      .sort((left, right) => {
-        if (left.isManuallyCompleted !== right.isManuallyCompleted) {
-          return left.isManuallyCompleted ? -1 : 1
-        }
-        if (left.lastStartsAt && right.lastStartsAt) {
-          return right.lastStartsAt.localeCompare(left.lastStartsAt)
-        }
-        if (left.lastStartsAt) return -1
-        if (right.lastStartsAt) return 1
-        return Number(left.fallbackRank) - Number(right.fallbackRank)
-      })
+    return sortAgendaRecoveryOptions([...latestByActivityId.values()])
   }, [activeAcademicYear, allPlanningUnits, repository, user, userEmail])
 
   /**

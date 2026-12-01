@@ -1,7 +1,21 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 
-import { getManuallyCompletedRecoveryOptions } from '../src/features/agenda/agendaRecoveryOptions.js'
+import { getManuallyCompletedRecoveryOptions, getRecoveryPlanningUnits, sortAgendaRecoveryOptions } from '../src/features/agenda/agendaRecoveryOptions.js'
+
+test('Recuperar anterior només consulta la UP de la sessió, encara que hi hagi activitats fetes en una UP anterior', () => {
+  const units = [
+    { id: 'up-1-1', ownerUid: 'teacher-1' },
+    { id: 'up-1-2', ownerUid: 'teacher-1' },
+    { id: 'up-other', ownerUid: 'teacher-2' },
+  ]
+  const bundle = { planningUnit: { id: 'up-1-2' } }
+
+  assert.deepEqual(
+    getRecoveryPlanningUnits(units, bundle, { uid: 'teacher-1' }, 'teacher@example.test').map((unit) => unit.id),
+    ['up-1-2'],
+  )
+})
 
 test('una activitat marcada com a feta es pot recuperar encara que no tingui sessió', () => {
   const activities = [
@@ -34,4 +48,14 @@ test('una marca posterior que desfà el fet exclou l’activitat de recuperació
   })
 
   assert.deepEqual(options, [])
+})
+
+test('les classes recents apareixen abans de les antigues i de les marques sense sessió', () => {
+  const options = sortAgendaRecoveryOptions([
+    { id: 'old', lastStartsAt: '2026-11-13T09:00:00' },
+    { id: 'manual', markedDoneAt: '2026-11-25T12:00:00' },
+    { id: 'recent', lastStartsAt: '2026-11-30T09:00:00' },
+  ])
+
+  assert.deepEqual(options.map((option) => option.id), ['recent', 'manual', 'old'])
 })
