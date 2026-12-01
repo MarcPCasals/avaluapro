@@ -1,3 +1,4 @@
+import { summarizeAgendaUnscheduledActivities } from './agendaUnscheduledActivities.js'
 import { loadCompleteAgendaContentRefresh, refreshAgendaBundleContent, refreshPlanningUnitMaterials, selectAgendaContentApplications } from './agendaContentRefresh.js'
 import { EDIT_HISTORY_REFRESH_EVENT, editHistory } from '../../lib/editHistory'
 import { saveCalendarEventWithAutomaticReflow } from './agendaCancellation.js'
@@ -86,7 +87,6 @@ import {
   selectEffectiveTimetable,
   summarizeAssignedActivityProgress,
   summarizeCompletedActivityIds,
-  summarizeUnscheduledActivitiesThroughTemporalUnit,
 } from '../../domain/planning'
 
 const EMPTY_SYNC = {
@@ -1235,6 +1235,8 @@ export function useAgendaWorkspace(user, classes = []) {
         { completeSnapshot: true },
       )),
     ])
+    const setupLoadError = [structureResult, applicationResult, ...slotResults].find((result) => result.error)
+    if (setupLoadError) throw setupLoadError.error
     const planningUnit = structureResult.entities.find((item) => item.entityType === 'planningUnit')
     if (!planningUnit) throw new Error('No s’ha pogut obrir aquesta UP.')
     const temporalUnit = temporalUnits.find((item) => item.id === planningUnit.temporalUnitId) || null
@@ -1246,6 +1248,7 @@ export function useAgendaWorkspace(user, classes = []) {
     const savedApplication = applicationId
       ? applications.find((item) => item.id === applicationId)
       : applications[0]
+    if (applicationId && !savedApplication) throw new Error('No s’ha pogut carregar la calendarització del grup. Torna-ho a provar.')
     let application = savedApplication || createGroupApplication({
       academicYearId: activeAcademicYear.id,
       classId,
@@ -1266,6 +1269,7 @@ export function useAgendaWorkspace(user, classes = []) {
           { completeSnapshot: true },
         )
       : { entities: [] }
+    if (overrideResult.error) throw overrideResult.error
     const planningActivities = orderActivitiesForScheduling(
       phases,
       applyPlanningActivityOverrides(baseActivities, overrideResult.entities),
@@ -1299,6 +1303,7 @@ export function useAgendaWorkspace(user, classes = []) {
           },
         },
       )
+      if (sessionResult.error) throw sessionResult.error
       existingSessions = sessionResult.entities
       const detailResults = await Promise.all(existingSessions.map((session) => repository.loadScope(
         `session:${session.id}:detail`,
@@ -1311,6 +1316,8 @@ export function useAgendaWorkspace(user, classes = []) {
         },
         { completeSnapshot: true },
       )))
+      const detailLoadError = detailResults.find((result) => result.error)
+      if (detailLoadError) throw detailLoadError.error
       existingSessionBundles = existingSessions.map((session, index) => ({
         items: detailResults[index].entities.filter((item) => item.entityType === 'sessionItem'),
         results: detailResults[index].entities.filter((item) => item.entityType === 'activityResult'),
@@ -1386,17 +1393,7 @@ export function useAgendaWorkspace(user, classes = []) {
         classId,
         planningUnitId: planningUnit.id,
       })))
-    const activities = setups.flatMap((setup) => summarizeUnscheduledActivitiesThroughTemporalUnit(setup).map((activity) => ({
-      ...activity,
-      planningUnitCode: setup.planningUnit.code,
-      planningUnitId: setup.planningUnit.id,
-      planningUnitTitle: setup.planningUnit.title,
-      subject: setup.application.subject,
-    })))
-    return {
-      activities,
-      hasApplications: uniqueApplications.length > 0,
-    }
+    return summarizeAgendaUnscheduledActivities(setups)
   }, [loadAccessiblePlanningApplications, loadSchedulingSetup])
 
   const buildSchedulingPreview = useCallback((setup, { mode = 'progressive', selectedActivityIds, startDate }) => {
