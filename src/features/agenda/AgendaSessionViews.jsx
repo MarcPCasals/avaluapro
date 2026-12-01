@@ -173,7 +173,7 @@ function SessionDetail({ bundle, calendarEvents = [], classes, onAdjust, onOpenC
     try {
       await onAddActivity(activityId, minutes)
       setActivityChoices(null)
-      setEditNotice('Activitat afegida a aquesta sessió. La programació original es conserva.')
+      setEditNotice(Array.isArray(activityId) ? `${activityId.length} activitats afegides a aquesta sessió. La programació original es conserva.` : 'Activitat afegida a aquesta sessió. La programació original es conserva.')
     } finally { setSaving(false) }
   }
   const toggleFixed = async (item) => {

@@ -126,6 +126,40 @@ export function buildSessionActivityAddition(input, activityId, plannedMinutes, 
 }
 
 
+/** Valida tot el conjunt en memòria abans que el consumidor desi cap canvi. */
+export function buildSessionActivitiesAddition(input, selections, options = {}) {
+  if (!Array.isArray(selections) || !selections.length
+    || selections.some((selection) => !selection.id || typeof selection.id !== 'string')
+    || new Set(selections.map((selection) => selection.id)).size !== selections.length) {
+    throw new Error('Tria almenys una activitat, sense repetir-ne cap.')
+  }
+  let bundles = input.existingSessionBundles
+  const addedIds = new Set()
+  const changed = new Map()
+  const removed = new Map()
+  const activities = new Map()
+  for (const selection of selections) {
+    const addition = buildSessionActivityAddition({ ...input, existingSessionBundles: bundles },
+      selection.id, selection.plannedMinutes, options)
+    addedIds.add(addition.item.id)
+    activities.set(addition.activity.id, addition.activity)
+    for (const item of addition.changedItems) changed.set(item.id, item)
+    for (const item of addition.removedItems) removed.set(item.id, item)
+    const updates = new Map(addition.changedItems.map((item) => [item.id, item]))
+    const removedIds = new Set(addition.removedItems.map((item) => item.id))
+    bundles = bundles.map((bundle) => ({ ...bundle, items: [
+      ...bundle.items.filter((item) => !removedIds.has(item.id)).map((item) => updates.get(item.id) || item),
+      ...(bundle.session.id === input.targetSessionId ? [addition.item] : []),
+    ] }))
+  }
+  return {
+    addedItems: bundles.flatMap((bundle) => bundle.items).filter((item) => addedIds.has(item.id)),
+    changedItems: [...changed.values()].filter((item) => !addedIds.has(item.id) && !removed.has(item.id)),
+    removedItems: [...removed.values()],
+    activities: [...activities.values()],
+  }
+}
+
 /** Edita una activitat pròpia en la seva sessió sense alterar la font ni la fixació. */
 export function buildOwnSessionActivityChange(bundle, itemId, changes, options = {}) {
   if (bundle.items.find((item) => item.id === itemId)?.sourceActivityId) throw new Error('Aquesta activitat no és pròpia.')

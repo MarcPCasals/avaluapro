@@ -755,3 +755,4 @@
 .agenda-multi-activity small { display: block; font-weight: 400; color: #64748b; }
 .agenda-multi-minutes { width: 90px; flex-shrink: 0; margin: 0; font-size: 12px; }
 .agenda-multi-minutes input { width: 100%; }
+.agenda-session-activity-picker > .agenda-multi-activities { display: block; }

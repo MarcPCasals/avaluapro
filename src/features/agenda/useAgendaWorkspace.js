@@ -40,7 +40,7 @@ import {
   copyTimetableVersionStructure,
   buildAgendaContinuationReflow,
   getSessionActivityChoices,
-  buildSessionActivityAddition,
+  buildSessionActivitiesAddition,
   buildOwnSessionActivityChange,
   buildSessionActivityInPlaceChange,
   buildSessionActivityPinChanges,
@@ -1847,24 +1847,31 @@ export function useAgendaWorkspace(user, classes = []) {
       target.session.classId, { sessionId: target.session.id, timetableSlotId: target.session.timetableSlotId })) {
       throw new Error('Aquesta sessió no es fa. Tria una altra sessió.')
     }
-    const addition = buildSessionActivityAddition({ ...setup, targetSessionId: bundle.session.id,
-      manuallyCompletedSourceActivityIds: getManuallyCompletedActivityIds(setup.activityOverrides) }, activityId, minutes)
+    const selections = Array.isArray(activityId) ? activityId : [{ id: activityId, plannedMinutes: minutes }]
+    const addition = buildSessionActivitiesAddition({ ...setup, targetSessionId: bundle.session.id,
+      manuallyCompletedSourceActivityIds: getManuallyCompletedActivityIds(setup.activityOverrides) }, selections)
     for (const item of addition.removedItems) {
       await repository.remove(item, { planningUnitId: setup.planningUnit.id,
         applicationId: setup.application.id, sessionId: item.sessionId })
     }
-    await persist([addition.item, ...addition.changedItems].map((entity) => ({ entity,
-      context: { planningUnitId: setup.planningUnit.id, applicationId: setup.application.id, sessionId: entity.sessionId } })))
-    await persist({ entity: createGroupActivityOverride({
-      activityId, applicationId: setup.application.id, ownerUid: setup.planningUnit.ownerUid,
-      changes: { withdrawnFromAgenda: false },
-    }), context: { applicationId: setup.application.id, planningUnitId: setup.planningUnit.id } })
+    const context = { planningUnitId: setup.planningUnit.id, applicationId: setup.application.id }
+    await persist([
+      ...[...addition.addedItems, ...addition.changedItems].map((entity) => ({ entity,
+        context: { ...context, sessionId: entity.sessionId } })),
+      ...selections.map((selection) => ({ entity: createGroupActivityOverride({
+        activityId: selection.id, applicationId: setup.application.id, ownerUid: setup.planningUnit.ownerUid,
+        changes: { withdrawnFromAgenda: false },
+      }), context })),
+    ])
     const changes = new Map(addition.changedItems.map((item) => [item.id, item]))
+    const sources = new Map(addition.activities.map((activity) => [activity.id, activity]))
     const removedIds = new Set(addition.removedItems.map((item) => item.id))
     const updateBundle = (current) => ({ ...current, items: [
       ...current.items.filter((item) => !removedIds.has(item.id))
         .map((item) => changes.has(item.id) ? { ...item, ...changes.get(item.id) } : item),
-      ...(current.session.id === bundle.session.id ? [{ ...addition.item, sourceActivity: addition.activity }] : []),
+      ...(current.session.id === bundle.session.id ? addition.addedItems.map((item) => ({
+        ...item, sourceActivity: sources.get(item.sourceActivityId),
+      })) : []),
     ] })
     setSessionBundles((current) => current.map(updateBundle))
     return updateBundle({ ...bundle, session: target.session, items: target.items.map((item) => ({ ...item,
@@ -2156,7 +2163,7 @@ export function useAgendaWorkspace(user, classes = []) {
    * posterior. La font de Programació es manté intacta.
    */
   const addSessionActivity = useCallback(async (bundle, activityId, minutes) => {
-    if (!activityId || typeof activityId !== 'object') return addPlanningSessionActivity(bundle, activityId, minutes)
+    if (Array.isArray(activityId) || !activityId || typeof activityId !== 'object') return addPlanningSessionActivity(bundle, activityId, minutes)
     if (!activeAcademicYear) throw new Error('Cal tenir un curs actiu.')
     const setup = await loadSchedulingSetup({ applicationId: bundle.application.id,
       classId: bundle.session.classId, planningUnitId: bundle.planningUnit.id })

@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { getSessionActivityChoices, isFixedAgendaItem, buildSessionActivityPinChanges, buildSessionActivityAddition, buildOwnSessionActivityChange, buildActivitySessionReflow, buildAgendaRecoveryReflow, buildAgendaOwnActivityInsertion, buildAgendaSessionCompaction, buildAgendaItemChangeReflow, buildAgendaSessionReplacement, buildAgendaContinuationReflow, createCalendarSession, createSessionItem, createBabeliumItem, moveAgendaSessionItem, combineAgendaSessionItems } from '../src/domain/planning/index.js'
+import { buildSessionActivitiesAddition, getSessionActivityChoices, isFixedAgendaItem, buildSessionActivityPinChanges, buildSessionActivityAddition, buildOwnSessionActivityChange, buildActivitySessionReflow, buildAgendaRecoveryReflow, buildAgendaOwnActivityInsertion, buildAgendaSessionCompaction, buildAgendaItemChangeReflow, buildAgendaSessionReplacement, buildAgendaContinuationReflow, createCalendarSession, createSessionItem, createBabeliumItem, moveAgendaSessionItem, combineAgendaSessionItems } from '../src/domain/planning/index.js'
 const application = { id: 'app', planningUnitId: 'up', classId: 'fictional', ownerUid: 'teacher' }
 const options = { now: '2026-10-04T10:00:00Z' }
 const activities = [{ id: 'exam', title: 'Prova fictícia', type: 'activity', plannedMinutes: 30 },
@@ -565,4 +565,44 @@ test('la tria amb mitjos grups conserva una única durada lògica encara que els
  assert.equal(result.sessions.find(s=>s.session.id==='first').items.find(i=>i.sourceActivityId==='presentation').plannedMinutes,10)
  for(const id of ['A','B']) assert.equal(result.sessions.find(s=>s.session.id===id).items.find(i=>i.sourceActivityId==='presentation').plannedMinutes,10)
  assert.throws(()=>buildAgendaSessionCompaction({...data,gapResolution:{...proposal.gapChoice,remainingMinutes:16,mode:'reduce'}}),/cronologia ha canviat/)
+})
+
+
+test('afegir un conjunt conserva els minuts i l’ordre sense duplicar activitats futures', () => {
+  const data = input([bundle('target'), bundle('later', '', [['exam', 30], ['lab', 25]], { startsAt: '2026-10-12T08:30:00' })])
+  const original = structuredClone(data)
+  const result = buildSessionActivitiesAddition(data, [
+    { id: 'lab', plannedMinutes: 25 }, { id: 'exam', plannedMinutes: 30 },
+  ], options)
+  assert.deepEqual(result.addedItems.map((item) => [item.sourceActivityId, item.plannedMinutes, item.order]), [['lab', 25, 0], ['exam', 30, 1]])
+  const changed = new Map(result.changedItems.map((item) => [item.id, item]))
+  const removed = new Set(result.removedItems.map((item) => item.id))
+  const finalItems = [...data.existingSessionBundles.flatMap((b) => b.items)
+    .filter((item) => !removed.has(item.id)).map((item) => changed.get(item.id) || item), ...result.addedItems]
+  assert.equal(finalItems.filter((item) => item.sourceActivityId === 'exam').reduce((sum, item) => sum + item.plannedMinutes, 0), 30)
+  assert.equal(finalItems.filter((item) => item.sourceActivityId === 'lab').reduce((sum, item) => sum + item.plannedMinutes, 0), 50)
+  assert.deepEqual(data, original)
+})
+
+test('un conjunt invàlid es rebutja sencer sense modificar la sessió', () => {
+  const data = input([bundle('target')])
+  const original = structuredClone(data)
+  for (const selections of [[], [{ id: 'exam', plannedMinutes: 30 }, { id: 'lab', plannedMinutes: 30 }],
+    [{ id: 'exam', plannedMinutes: 10 }, { id: 'exam', plannedMinutes: 10 }],
+    [{ id: 'exam', plannedMinutes: 20 }, { id: 'missing', plannedMinutes: 15 }]]) {
+    assert.throws(() => buildSessionActivitiesAddition(data, selections, options))
+    assert.deepEqual(data, original)
+  }
+})
+
+test('la selecció múltiple pot incloure indicacions sense temps i respecta els mitjos grups', () => {
+  const data = { ...input([bundle('target', 'B'), bundle('other', 'A', [['exam', 30], ['lab', 25]])]),
+    activities: [...activities, { id: 'note', type: 'indication', title: 'Indicació', plannedMinutes: null }] }
+  const result = buildSessionActivitiesAddition(data, [
+    { id: 'note', plannedMinutes: null }, { id: 'exam', plannedMinutes: 30 }, { id: 'lab', plannedMinutes: 25 },
+  ], options)
+  assert.equal(result.addedItems[0].plannedMinutes, null)
+  assert.ok(result.addedItems.every((item) => item.sessionId === 'target'))
+  assert.deepEqual(result.removedItems, [])
+  assert.deepEqual(result.changedItems, [])
 })
