@@ -8,6 +8,7 @@ import './semesterReports.css'
 export function SemesterReportsWorkspace({ data, tutorialClass, students, reports = [], onSaveReports, initialStudentId = '', getData }) {
   const [studentId, setStudentId] = useState(initialStudentId || students[0]?.id || '')
   const [config, setConfig] = useState(() => ({ ...defaultReportConfig(), tutors: null }))
+  const [topicsByStudent, setTopicsByStudent] = useState({})
   const [savedId, setSavedId] = useState('')
   const [prepared, setPrepared] = useState(null)
   const [busy, setBusy] = useState(false)
@@ -22,7 +23,7 @@ export function SemesterReportsWorkspace({ data, tutorialClass, students, report
   const availableRecords = useMemo(() => (data.tutorialRecords || []).filter(item => item.classId === tutorialClass.id && item.studentId === studentId && item.date >= config.startDate && item.date <= config.endDate).sort((a, b) => b.date.localeCompare(a.date)), [data.tutorialRecords, tutorialClass.id, studentId, config.startDate, config.endDate])
   function change(key, value) { setConfig(current => ({ ...current, [key]: value })); setPrepared(null); setSavedId(''); setNotice(''); setError('') }
   function chooseStudent(value) { setStudentId(value); setPrepared(null); setSavedId(''); setConfig(current => ({ ...current, selectedRecordIds: [], comment: '', agreements: '', socialComment: '' })); setError(''); setNotice('') }
-  function makeReport(person = student) { return buildSemesterReport({ data: { ...(getData ? getData() : data), tutorialSemesterReports: reports }, student: person, tutorialClass, config: { ...config, tutors: config.tutors ?? automaticTutors } }) }
+  function makeReport(person = student) { return buildSemesterReport({ data: { ...(getData ? getData() : data), tutorialSemesterReports: reports }, student: person, tutorialClass, config: { ...config, meetingTopics: topicsByStudent[person.id] || '', tutors: config.tutors ?? automaticTutors } }) }
   function preview() { try { setPrepared(makeReport()); setSavedId(''); setError(''); setNotice('Vista prèvia actualitzada. Encara no és una versió guardada.') } catch (e) { setError(e.message) } }
   async function saveAndDownload(all = false, download = true) {
     setBusy(true); setError(''); setNotice('')
@@ -67,6 +68,18 @@ export function SemesterReportsWorkspace({ data, tutorialClass, students, report
       <label className="semester-check"><input type="checkbox" checked={config.showPositiveNames} onChange={e => change('showPositiveNames', e.target.checked)} />Incloure companys amb vincles positius de treball o afinitat per comentar-ho a la reunió.</label>
       <label className="semester-check"><input type="checkbox" checked={config.showSupportNames} onChange={e => change('showSupportNames', e.target.checked)} />Incloure els noms dels companys amb vincles per acompanyar.</label>
       <details><summary>Informacions tutorials que vols compartir ({config.selectedRecordIds.length})</summary><p className="semester-muted">Els recomptes del període s’inclouen automàticament. Selecciona només els comentaris que vulguis incorporar al document familiar.</p>{availableRecords.length ? availableRecords.map(item => <label key={item.id} className="semester-evidence"><input type="checkbox" checked={config.selectedRecordIds.includes(item.id)} onChange={e => change('selectedRecordIds', e.target.checked ? [...config.selectedRecordIds, item.id] : config.selectedRecordIds.filter(id => id !== item.id))} /><span><strong>{reportDateLabel(item.date)} · {RECORD_LABELS[item.type] || 'Seguiment'}</strong><small>{item.note || 'Sense comentari'}</small></span></label>) : <p>No hi ha registres en aquest període.</p>}</details>
+      <label>Punts a tractar · opcional
+        <textarea value={topicsByStudent[studentId] || ''} disabled={busy || !student} maxLength={240}
+          placeholder="Què voleu comentar a la reunió d’aquest alumne?"
+          onChange={event => {
+            const value = event.target.value
+            setTopicsByStudent(current => ({ ...current, [studentId]: value }))
+            setPrepared(null)
+            setSavedId('')
+            setError('')
+            setNotice('')
+          }} />
+      </label>
       <label>Acords preparats · opcional<textarea value={config.agreements} maxLength={200} onChange={e => change('agreements', e.target.value)} placeholder="Acords previs que vulguis portar escrits. El PDF reserva espai al mateix full per als acords manuscrits i les signatures." /></label>
       <label>Data de revisió dels acords<input type="date" value={config.reviewDate} onChange={e => change('reviewDate', e.target.value)} /></label>
       <div className="semester-actions"><button type="button" className="secondary-action" disabled={busy || !student || !classCycle} onClick={preview}><RefreshCw size={16} />Preparar vista prèvia</button><button type="button" className="secondary-action" disabled={busy || !student || !classCycle || Boolean(saved)} onClick={() => saveAndDownload(false, false)}><Save size={16} />Guardar versió</button><button type="button" className="primary-action" disabled={busy || !student || (!saved && !classCycle)} onClick={() => saveAndDownload()}><FileDown size={16} />{busy ? 'Preparant…' : saved ? 'Descarregar aquest PDF' : 'Guardar i descarregar PDF'}</button></div>

@@ -41,11 +41,15 @@ export function SemesterReportDocument({report}) {
     <h3>Distribució de les qualificacions · perfil per àrees</h3>
     <div className="compact-profile-charts">
       <div className="compact-profile-global">
-        <strong>Global</strong>
+        <strong>Total per qualificació</strong>
         <div><GradePie distribution={d} label="Distribució global" />
-          <ul>{Object.entries(d.counts).map(([grade,count]) => <li key={grade}>
-            <b style={{color:GRADE_COLORS[grade]}}>{grade}</b> {count} ({d.percentages[grade]}%)
-          </li>)}</ul>
+          <table aria-label="Total i percentatge per qualificació" className="compact-grade-totals">
+            <thead><tr><td />{Object.keys(d.counts).map(grade => <th key={grade} scope="col" style={{color:GRADE_COLORS[grade]}}>{grade}</th>)}</tr></thead>
+            <tbody>
+              <tr><th scope="row">Total</th>{Object.entries(d.counts).map(([grade,count]) => <td key={grade}><strong>{count}</strong></td>)}</tr>
+              <tr><th scope="row">%</th>{Object.keys(d.counts).map(grade => <td key={grade}>{d.percentages[grade]}%</td>)}</tr>
+            </tbody>
+          </table>
         </div>
         <small>{d.total} amb A/B/C/D · {d.pending} pendents · {d.na} amb NA · {d.modified} modificades</small>
         <small>Exempcions: {report.exemptSubjects.join(', ') || 'no en consten'}.</small>
@@ -57,8 +61,9 @@ export function SemesterReportDocument({report}) {
   {layout.tracking&&<section className="compact-region" style={position(layout.tracking.top,layout.tracking.height)}><h3>Seguiment tutorial</h3><p className="compact-lines five">{c.tracking}</p></section>}
   {layout.comment&&<section className="compact-region" style={position(layout.comment.top,layout.comment.height)}><h3>Valoració del tutor</h3><p className="compact-lines two">{report.comment}</p></section>}
   {layout.comparison&&<section className="compact-region" style={position(layout.comparison.top,layout.comparison.height)}><h3>Progressió respecte al primer semestre</h3><p className="compact-lines three">{c.comparison}</p></section>}
-  <section className="compact-region compact-agreements" style={position(layout.agreementsTop-2,layout.writingTop-layout.agreementsTop+1)}><h3>Acords de la reunió · responsables i termini</h3>{report.agreements?.trim()&&<p className="compact-lines two">{report.agreements}</p>}</section>
-  <section className="compact-region compact-handwriting" aria-label="Espai per escriure els acords" style={position(layout.writingTop,layout.writingBottom-layout.writingTop)}>{['Alumne','Família','Tutors / centre'].map(label=><div className="compact-writing-group" key={label}><strong>{label}:</strong><span/></div>)}</section>
+  {layout.topics && <section className="compact-region" style={position(layout.topics.top,layout.topics.height)}><h3>Punts a tractar</h3><p className="compact-lines three">{c.topics}</p></section>}
+  <section className="compact-region compact-agreements" style={position(layout.agreementsTop-2,layout.writingTop-layout.agreementsTop+2)}><h3>Acords de la reunió</h3>{report.agreements?.trim()&&<p className="compact-lines two">{report.agreements}</p>}</section>
+  <section className="compact-region compact-handwriting" aria-label="Espai per escriure els acords" style={position(layout.writingTop,layout.writingBottom-layout.writingTop)} />
   <p className="compact-region" style={position(254,6)}>Revisió dels acords: {reportDateLabel(report.reviewDate)} · Data: {reportDateLabel(report.meetingDate)}</p>
   <div className="compact-region compact-signatures" style={position(270,12)}>{['Pares / tutors legals','Alumne','Tutor/a','Cotutor/a'].map(label=><span key={label}>{label}</span>)}</div>
   <footer className="compact-region" style={position(286,6)}>AvaluaPro · v{report.version||'en preparació'} · {reportDateLabel(report.savedAt.slice(0,10))} · Síntesi per a la reunió; detall i versions a Informes tutorials.</footer>

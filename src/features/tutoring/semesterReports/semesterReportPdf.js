@@ -25,6 +25,7 @@ export function compactReportContent(report) {
     assessed: `Competències avaluades: ${report.distribution.total}/${report.academics.length}`,
     peers: names ? `Vincles positius per contrastar: ${names}${peers.length > 3 ? `; i ${peers.length - 3} més` : ''}.` : '',
     support: report.social.supportPeers?.length ? 'Vincles per acompanyar: ' + report.social.supportPeers.join(', ') + '.' : '',
+    topics: (report.meetingTopics || '').split(/\r?\n/).map(line => line.trim()).filter(Boolean).join(' · '),
     tracking: parts.join(' '),
     comparison: report.comparison ? `${report.comparison.improved} competències milloren, ${report.comparison.stable} es mantenen i ${report.comparison.declined} baixen. Primer semestre → actual: ${['A','B','C','D'].map(g => `${g} ${report.comparison.distribution.percentages[g]}% → ${report.distribution.percentages[g]}%`).join(' · ')}. Només competències amb notes i situacions comparables.` : 'Encara no hi ha una versió guardada del primer semestre del mateix curs amb què comparar.',
   }
@@ -33,15 +34,18 @@ export function compactReportContent(report) {
 export function compactReportLayout(report, content = compactReportContent(report)) {
   const supportLines = content.support ? Math.max(2, Math.min(6, Math.ceil(content.support.length / 95))) : 0
   let cursor = 137 + supportLines * 3.6
-  const tracking = content.tracking ? { top: cursor, height: 23 } : null
+  const trackingLines = content.topics ? Math.min(5, Math.max(2, Math.ceil(content.tracking.length / 95))) : 5
+  const tracking = content.tracking ? { top: cursor, height: 8 + trackingLines * 3 } : null
   if (tracking) cursor += tracking.height
-  const comment = report.comment?.trim() ? { top: cursor, height: 17 } : null
+  const comment = report.comment?.trim() ? { top: cursor, height: content.topics ? 14 : 17 } : null
   if (comment) cursor += comment.height
-  const comparison = report.semester === 2 ? { top: cursor, height: 19 } : null
+  const comparison = report.semester === 2 ? { top: cursor, height: content.topics ? 16 : 19 } : null
   if (comparison) cursor += comparison.height
+  const topics = content.topics ? { top: cursor, height: 16 } : null
+  if (topics) cursor += topics.height
   const agreementsTop = cursor + 2
-  const writingTop = agreementsTop + (report.agreements?.trim() ? 16 : 9)
-  return { supportLines, tracking, comment, comparison, agreementsTop, writingTop, writingBottom: 251, groupHeight: (251 - writingTop) / 3 }
+  const writingTop = agreementsTop + (report.agreements?.trim() ? 13 : 5)
+  return { supportLines, trackingLines, tracking, comment, comparison, topics, agreementsTop, writingTop, writingBottom: 251 }
 }
 export async function createSemesterReportsPdf(reports) {
   if (!reports.length) throw new Error('No hi ha informes per descarregar.')
@@ -114,12 +118,15 @@ export async function createSemesterReportsPdf(reports) {
     fit('C1, C2…: competències · BE/BP si són diferents · *: modificada · EX: exempta · -: pendent · NA: registrada a part', left, 73, width, 1, 6.8)
     // El bloc complet de qualificacions té 35 mm d’alçada.
     heading('Distribució de les qualificacions · perfil per àrees', 77)
-    fit('Global', left, 82, 42, 1, 7.8, true)
+    fit('Total per qualificació', left, 82, 68, 1, 8.2, true)
     pie(d, 19, 90, 6)
+    fit('Total', 28, 90.5, 14, 1, 8, true)
+    fit('%', 28, 95, 14, 1, 7)
     Object.entries(d.counts).forEach(([grade, count], i) => {
-      doc.setFillColor(GRADE_COLORS[grade])
-      doc.rect(28, 83 + i * 3.6, 1.8, 1.8, 'F')
-      fit(`${grade}: ${count} (${d.percentages[grade]}%)`, 31, 84.7 + i * 3.6, 28, 1, 7.1)
+      const x = 42 + i * 11
+      cell(grade, x, 83, 11, 4, { bold: true, size: 8, color: GRADE_COLORS[grade] })
+      cell(String(count), x, 87, 11, 5, { bold: true, size: 10 })
+      cell(`${d.percentages[grade]}%`, x, 92, 11, 4, { size: 6.8 })
     })
     const { axes, rings, segments } = areaRadar(areas)
     const cx = 143, cy = 94
@@ -159,7 +166,7 @@ export async function createSemesterReportsPdf(reports) {
     if (c.support) fit(c.support, left, 134, width, layout.supportLines, 8)
     if (layout.tracking) {
       heading('Seguiment tutorial', layout.tracking.top + 2)
-      fit(c.tracking, left, layout.tracking.top + 8, width, 5, 8)
+      fit(c.tracking, left, layout.tracking.top + 8, width, layout.trackingLines, 8)
     }
     if (layout.comment) {
       heading('Valoració del tutor', layout.comment.top + 2)
@@ -169,15 +176,16 @@ export async function createSemesterReportsPdf(reports) {
       heading('Progressió respecte al primer semestre', layout.comparison.top + 2)
       fit(c.comparison, left, layout.comparison.top + 8, width, 3, 7.7)
     }
-    heading('Acords de la reunió · responsables i termini', layout.agreementsTop)
+    if (layout.topics) {
+      heading('Punts a tractar', layout.topics.top + 2)
+      fit(c.topics, left, layout.topics.top + 8, width, 3, 8)
+    }
+    heading('Acords de la reunió', layout.agreementsTop)
     if (report.agreements?.trim()) fit(report.agreements, left, layout.agreementsTop + 6, width, 2, 8)
-    ;['Alumne:', 'Família:', 'Tutors / centre:'].forEach((label, i) => {
-      const yy = layout.writingTop + i * layout.groupHeight
-      fit(label, left, yy + 2, 29, 1, 8, true)
-      doc.setDrawColor(167, 183, 187)
-      const lines = Math.max(1, Math.floor(layout.groupHeight / 7))
-      for (let line = 0; line < lines; line++) doc.line(42, yy + 3 + line * 7, 198, yy + 3 + line * 7)
-    })
+    doc.setDrawColor(167, 183, 187)
+    for (let y = layout.writingTop + 2; y <= layout.writingBottom; y += 7) {
+      doc.line(left, y, left + width, y)
+    }
     fit(`Revisió dels acords: ${report.reviewDate ? reportDateLabel(report.reviewDate) : '________________'} · Data: ${reportDateLabel(report.meetingDate)}`, left, 257, width, 1, 8)
     ;['Pares / tutors legals','Alumne','Tutor/a','Cotutor/a'].forEach((label,i)=>{const xx=left+i*47;doc.setDrawColor(129,149,155);doc.line(xx,273,xx+43,273);fit(label,xx,278,44,1,7.5)})
     fit(`AvaluaPro · v${report.version || 'en preparació'} · ${reportDateLabel(report.savedAt.slice(0,10))} · Síntesi per a la reunió; detall i versions a Informes tutorials.`,left,289,width,1,6.5)

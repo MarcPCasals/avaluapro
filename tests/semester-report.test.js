@@ -179,7 +179,7 @@ test('sense seguiment ni valoració el PDF no imprimeix els blocs buits i manté
   assert.equal(doc.getNumberOfPages(), 1)
   assert.doesNotMatch(content, /Seguiment tutorial|Valoració del tutor|A completar durant la reunió/)
   assert.match(content, /Acords de la reunió/)
-  assert.match(content, /Tutors \/ centre/)
+  assert.doesNotMatch(content, /Tutors \/ centre|Punts a tractar/)
   assert.match(content, /Pares \/ tutors legals/)
 })
 

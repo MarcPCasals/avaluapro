@@ -221,7 +221,7 @@ export function buildSemesterReport({ data, student, tutorialClass, config, id =
   const automaticIncidents = records.filter(item => item.type === 'incident' && item.automatic).length
   const report = { schemaVersion: REPORT_SCHEMA, id, classId: tutorialClass.id, studentId: student.id, studentName: student.name, className: tutorialClass.name, classCycle, classLevel: reportCycleForLevel(classLevel) === classCycle ? classLevel : null, schoolYear: config.schoolYear,
     semester: Number(config.semester), moment: config.moment, startDate: config.startDate, endDate: config.endDate, meetingDate: config.meetingDate, savedAt,
-    tutors: clean(config.tutors, 400), comment: clean(config.comment), agreements: clean(config.agreements), reviewDate: config.reviewDate || '',
+    tutors: clean(config.tutors, 400), comment: clean(config.comment), meetingTopics: clean(config.meetingTopics, 240), agreements: clean(config.agreements), reviewDate: config.reviewDate || '',
     academics, distribution: gradeDistribution(academics), exemptSubjects: getTutorialExemptSubjects(student).filter(subject => subject !== excludedSubject), social: socialSummary(data, student, tutorialClass, config),
     tracking: { counts, agendaWork, agendaBehavior, automaticIncidents, evidence,
       summary: records.length ? `${counts.agenda} notes a l’agenda (${agendaWork} de treball i ${agendaBehavior} de comportament), ${counts.incident} fulls d’incidents${automaticIncidents ? ` (${automaticIncidents} per acumulació de notes)` : ''}, ${counts['classroom-expulsion']} expulsions d’aula i ${counts['center-expulsion']} de centre. ${counts.doip} actuacions de l’equip educatiu.` : 'No consten registres tutorials en el període seleccionat.' },
