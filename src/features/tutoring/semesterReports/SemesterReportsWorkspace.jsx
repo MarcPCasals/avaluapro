@@ -5,6 +5,7 @@ import {
   RECORD_LABELS, reportDateLabel,
 } from './semesterReport.js'
 import { SemesterReportDocument } from './SemesterReportDocument.jsx'
+import { SemesterReportAgreementsEditor } from './SemesterReportAgreementsEditor.jsx'
 import { compactReportLayout, downloadSemesterReportsPdf } from './semesterReportPdf.js'
 import './semesterReports.css'
 
@@ -24,6 +25,7 @@ export function SemesterReportsWorkspace({ data, tutorialClass, students, report
   const [busy, setBusy] = useState(false)
   const [notice, setNotice] = useState('')
   const [error, setError] = useState('')
+  const [agreementTarget, setAgreementTarget] = useState(null)
   const group = audience === 'group'
   const automaticTutors = getSemesterReportTutors(data, tutorialClass)
   const classCycle = config.classCycle ?? detectReportCycle(tutorialClass, data.classes)
@@ -70,6 +72,25 @@ export function SemesterReportsWorkspace({ data, tutorialClass, students, report
   function chooseStudent(id) {
     setStudentId(id)
     if (!group) resetOutput()
+  }
+
+  function changeStudentAgreement(key, value) {
+    setIndividualContent(current => ({ ...current, [studentId]: { ...current[studentId], [key]: value } }))
+    resetOutput()
+  }
+
+  async function saveAgreements(changes) {
+    const [saved] = await onSaveReports([{ ...agreementTarget, ...changes }])
+    if (!saved) throw new Error('No s’han pogut desar els acords.')
+    setSavedVersions(current => current.length
+      ? current.map(version => version.studentId === saved.studentId ? saved : version)
+      : [saved])
+    setPrepared([])
+    setSavedId(group ? '' : saved.id)
+    setIndividualContent(current => ({ ...current, [saved.studentId]: { ...current[saved.studentId], ...changes } }))
+    setAgreementTarget(null)
+    setError('')
+    setNotice(`Acords de ${saved.studentName} desats a la versió ${saved.version}.`)
   }
 
   function makeReports() {
@@ -204,12 +225,31 @@ export function SemesterReportsWorkspace({ data, tutorialClass, students, report
                   ))}
                   <button type="button" className="secondary-action" onClick={() => changeContent('topicRows', [...topicRows, { id: ++nextTopicId.current, text: '' }])}><Plus size={15} />Afegeix un punt</button>
                 </fieldset>
-                <label>Acords preparats · opcional<textarea value={fields.agreements} maxLength={200} onChange={event => changeContent('agreements', event.target.value)} /></label>
-                <label>Data de revisió dels acords<input type="date" value={fields.reviewDate} onChange={event => changeContent('reviewDate', event.target.value)} /></label>
               </div>
             </details>
             {config.semester === 2 && <p className="semester-muted">Es compara amb l’últim tancament desat del primer semestre o, si no n’hi ha, amb l’últim seguiment.</p>}
           </>
+        )}
+
+        {downloads.length > 0 && report ? (
+          <section className="semester-agreements-entry" aria-label={`Acords de ${student?.name}`}>
+            <h3>Acords i resposta de {student?.name}</h3>
+            <p className="semester-agreements-text">{report.agreements || 'Encara no hi ha acords registrats en aquesta versió.'}</p>
+            <button className="secondary-action" type="button" onClick={() => setAgreementTarget(report)}>
+              {report.agreements?.trim() ? 'Editar acords i resposta' : 'Registrar acords i resposta'}
+            </button>
+          </section>
+        ) : (
+          <section className="semester-agreements-entry">
+            <label>Acords i resposta de {student?.name || 'l’alumne'}
+              <textarea disabled={!student} maxLength={5000} rows={5} value={individualContent[studentId]?.agreements || ''}
+                onChange={event => changeStudentAgreement('agreements', event.target.value)}
+                placeholder="Què s’ha acordat i quina resposta ha donat l’alumne?" />
+            </label>
+            <label>Data de revisió dels acords<input disabled={!student} type="date" value={individualContent[studentId]?.reviewDate || ''}
+              onChange={event => changeStudentAgreement('reviewDate', event.target.value)} /></label>
+            <p className="semester-muted">El text queda desat amb l’informe de {student?.name || 'l’alumne'}.</p>
+          </section>
         )}
 
         {group && <p className="semester-batch-count">{students.length} informes · Un PDF conjunt amb una pàgina per alumne.</p>}
@@ -236,6 +276,7 @@ export function SemesterReportsWorkspace({ data, tutorialClass, students, report
           </div>
         )}
       </div>
+      {agreementTarget && <SemesterReportAgreementsEditor report={agreementTarget} onSave={saveAgreements} onClose={() => setAgreementTarget(null)} />}
     </div>
   )
 }

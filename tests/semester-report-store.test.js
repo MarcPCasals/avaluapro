@@ -77,6 +77,19 @@ test('les dues notes BE/BP persisteixen i arriben a la versió semestral sense a
   assert.ok(!(await db.loadDataset()).students.find(item=>item.id===person.id).tutorialModifiedCompetencies.includes('Català__c1'))
 })
 
+test('els acords afegits després de la reunió persisteixen en una nova versió amb les notes originals', async () => {
+  const state = store.getState()
+  const original = structuredClone(state.tutorialSemesterReports[0])
+  const agreements = 'Resposta fictícia de l’alumne i acord de revisió setmanal. '.repeat(8)
+  const [saved] = await state.saveTutorialSemesterReports([{ ...original, agreements, reviewDate: '2026-12-15' }])
+  const persisted = (await db.loadDataset()).tutorialSemesterReports
+  assert.equal(persisted.find(item => item.id === saved.id).agreements, agreements)
+  assert.equal(persisted.find(item => item.id === saved.id).reviewDate, '2026-12-15')
+  assert.deepEqual(persisted.find(item => item.id === saved.id).academics, original.academics)
+  assert.deepEqual(persisted.find(item => item.id === original.id), original)
+  assert.ok(saved.version > original.version)
+})
+
 test('supressió de l’alumne neteja els informes locals i la persistència', async () => {
   await store.getState().deleteStudent(semesterFixture.students[0].id)
   assert.equal(store.getState().tutorialSemesterReports.length, 0)

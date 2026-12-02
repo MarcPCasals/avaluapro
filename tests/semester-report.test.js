@@ -156,6 +156,19 @@ test('cada alumne ocupa exactament una pàgina també amb textos molt llargs', a
   assert.equal(doc.getNumberOfPages(),3)
 })
 
+test('els acords digitals aprofiten l’espai de la pàgina i la resposta completa queda desada', async () => {
+  const agreements = [...Array.from({ length: 7 }, (_, i) => `Acord fictici ${i + 1}: revisar el pla de treball.`), 'Resposta final ficticia.'].join('\n')
+  const report = make(fixture, { agreements })
+  const saved = prepareSemesterReportVersion(report, [], 'agreements-version')
+  const layout = compactReportLayout(saved)
+  assert.equal(saved.agreements, agreements)
+  assert.ok(layout.agreementsLines >= 8)
+  assert.ok(layout.writingTop < layout.writingBottom)
+  const pdf = await createSemesterReportsPdf([saved])
+  assert.equal(pdf.getNumberOfPages(), 1)
+  assert.match(pdf.internal.pages.flat().join('\n'), /Resposta final ficticia/)
+})
+
 
 test('el resum tutorial omet els zeros i les estadístiques parcials de versions anteriors', () => {
   const content = compactReportContent(make()).tracking

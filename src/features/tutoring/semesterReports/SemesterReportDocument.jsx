@@ -65,7 +65,7 @@ export function SemesterReportDocument({report}) {
     c.legacyTopics ? <p className="compact-lines three">{c.legacyTopics}</p>
       : <ul className="compact-topic-list">{c.topics.map((topic, i) => <li key={i}>· {topic}</li>)}</ul>
   }</section>}
-  <section className="compact-region compact-agreements" style={position(layout.agreementsTop-2,layout.writingTop-layout.agreementsTop+2)}><h3>Acords de la reunió</h3>{report.agreements?.trim()&&<p className="compact-lines two">{report.agreements}</p>}</section>
+  <section className="compact-region compact-agreements" style={position(layout.agreementsTop-2,layout.writingTop-layout.agreementsTop+2)}><h3>Acords de la reunió</h3>{report.agreements?.trim()&&<p className="compact-lines" style={{WebkitLineClamp:layout.agreementsLines,lineHeight:'1.52cqw'}}>{report.agreements}</p>}</section>
   <section className="compact-region compact-handwriting" aria-label="Espai per escriure els acords" style={position(layout.writingTop,layout.writingBottom-layout.writingTop)} />
   <p className="compact-region" style={position(254,6)}>Revisió dels acords: {reportDateLabel(report.reviewDate)} · Data: {reportDateLabel(report.meetingDate)}</p>
   <div className="compact-region compact-signatures" style={position(270,12)}>{['Pares / tutors legals','Alumne','Tutor/a','Cotutor/a'].map(label=><span key={label}>{label}</span>)}</div>

@@ -45,7 +45,7 @@ export function compactReportLayout(report, content = compactReportContent(repor
   if (comparison) cursor += comparison.height
   const rowHeight = 3.8
   const topics = hasTopics ? { top: cursor, height: content.legacyTopics ? 16 : 6 + content.topics.length * rowHeight, rowHeight } : null
-  const writingOffset = report.agreements?.trim() ? 13 : 5
+  const writingOffset = report.agreements?.trim() ? 15 : 5
   // Reserva almenys una línia manuscrita fins i tot amb totes les seccions plenes.
   const maxRows = Math.floor((251 - 2 - writingOffset - 3 - cursor - 6) / rowHeight)
   if (content.topics.length > maxRows && content.topics.length) {
@@ -53,8 +53,12 @@ export function compactReportLayout(report, content = compactReportContent(repor
   }
   if (topics) cursor += topics.height
   const agreementsTop = cursor + 2
-  const writingTop = agreementsTop + writingOffset
-  return { supportLines, trackingLines, tracking, comment, comparison, topics, agreementsTop, writingTop, writingBottom: 251 }
+  const requestedLines = (report.agreements || '').trim().split(/\r?\n/)
+    .reduce((count, line) => count + Math.max(1, Math.ceil(line.length / 95)), 0)
+  const availableLines = Math.max(2, Math.floor((251 - 3 - agreementsTop - 8) / 3.2))
+  const agreementsLines = report.agreements?.trim() ? Math.min(availableLines, Math.max(2, requestedLines)) : 0
+  const writingTop = agreementsTop + (agreementsLines ? 8 + agreementsLines * 3.2 : 5)
+  return { supportLines, trackingLines, tracking, comment, comparison, topics, agreementsTop, agreementsLines, writingTop, writingBottom: 251 }
 }
 export async function createSemesterReportsPdf(reports) {
   if (!reports.length) throw new Error('No hi ha informes per descarregar.')
@@ -191,7 +195,7 @@ export async function createSemesterReportsPdf(reports) {
       c.topics.forEach((topic, i) => fit(`· ${topic}`, left, layout.topics.top + 8 + i * layout.topics.rowHeight, width, 1, 8))
     }
     heading('Acords de la reunió', layout.agreementsTop)
-    if (report.agreements?.trim()) fit(report.agreements, left, layout.agreementsTop + 6, width, 2, 8)
+    if (report.agreements?.trim()) fit(report.agreements, left, layout.agreementsTop + 6, width, layout.agreementsLines, 8)
     doc.setDrawColor(167, 183, 187)
     for (let y = layout.writingTop + 2; y <= layout.writingBottom; y += 7) {
       doc.line(left, y, left + width, y)
