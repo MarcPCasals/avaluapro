@@ -1,3 +1,7 @@
+import { buildSyntheticSociometricSummary } from './syntheticSociometricSummary.js'
+import { TutoringSectionMenu, TutoringSectionHeader } from '../../src/features/tutoring/TutoringSectionMenu'
+import { CooperativeRosterLegend } from '../../src/features/tutoring/CooperativeRosterSignals'
+import { TutorialPanelsFixture } from './TutorialPanelsFixture'
 import { SeatingNextNotes } from '../../src/features/tutoring/SeatingNextNotes.jsx'
 import { EvaluationActionsDemo } from './EvaluationActionsDemo.jsx'
 import { TransversalEvaluationDemo } from './TransversalEvaluationDemo.jsx'
@@ -53,60 +57,6 @@ const syntheticSharingService = {
 const LEVEL_SEQUENCE = ['A', 'B', 'C', 'D']
 const assistanceAdapter = createMemoryDataAdapter(assistanceDataset)
 
-function buildSyntheticSociometricSummary(students, relations) {
-  const studentIds = new Set(students.map((student) => student.id))
-  const visibleRelations = relations.filter(
-    (relation) => studentIds.has(relation.sourceStudentId) && studentIds.has(relation.targetStudentId),
-  )
-  const positiveRelations = visibleRelations.filter((relation) => relation.type === 'positive')
-  const relationKeys = new Set(positiveRelations.map(
-    (relation) => `${relation.sourceStudentId}:${relation.targetStudentId}`,
-  ))
-  const reciprocalPairKeys = new Set()
-  positiveRelations.forEach((relation) => {
-    if (!relationKeys.has(`${relation.targetStudentId}:${relation.sourceStudentId}`)) return
-    reciprocalPairKeys.add([relation.sourceStudentId, relation.targetStudentId].sort().join(':'))
-  })
-
-  const studentRows = students.map((student) => {
-    const positiveReceived = positiveRelations.filter((relation) => relation.targetStudentId === student.id).length
-    const avoidReceived = visibleRelations.filter(
-      (relation) => relation.type === 'avoid' && relation.targetStudentId === student.id,
-    ).length
-    const category = avoidReceived >= 2
-      ? 'Rebutjat'
-      : positiveReceived >= 4
-        ? 'Líder'
-        : positiveReceived === 0
-          ? 'Aïllat'
-          : 'Acceptat'
-    return { avoidReceived, category, positiveReceived, student }
-  })
-  const categories = ['Líder', 'Acceptat', 'Aïllat', 'Rebutjat']
-  const possibleRelations = students.length * Math.max(0, students.length - 1)
-  const includedStudents = studentRows.filter((row) => row.positiveReceived > 0).length
-
-  return {
-    categoryRows: categories.map((category) => ({
-      category,
-      count: studentRows.filter((row) => row.category === category).length,
-    })),
-    metrics: {
-      density: possibleRelations > 0 ? Math.round((visibleRelations.length / possibleRelations) * 100) : 0,
-      inclusion: students.length > 0 ? Math.round((includedStudents / students.length) * 100) : 0,
-      moreno: positiveRelations.length > 0
-        ? Math.round(((reciprocalPairKeys.size * 2) / positiveRelations.length) * 100)
-        : 0,
-      positivity: visibleRelations.length > 0
-        ? Math.round((positiveRelations.length / visibleRelations.length) * 100)
-        : 0,
-    },
-    relationCount: visibleRelations.length,
-    reciprocalPairCount: reciprocalPairKeys.size,
-    studentRows,
-  }
-}
-
 function getSyntheticDecision(student, tracking) {
   if (student.evaluation === 'D' && tracking.consistency < 60) {
     return { label: 'Risc combinat', text: 'Prioritzar rendiment i hàbits de treball.', tone: 'danger' }
@@ -148,16 +98,19 @@ function AssistanceApp() {
   const [activeSurface, setActiveSurface] = useState('overview')
   const [halfGroupDraftSession] = useState(createHalfGroupDraftSession)
   const [halfGroupLocks, setHalfGroupLocks] = useState({})
+  const [tutorialEntries, setTutorialEntries] = useState([])
+  const [tutorialRecordChanges, setTutorialRecordChanges] = useState({})
+  const tutorialSection = activeSurface.startsWith('tutorial-') ? activeSurface.slice('tutorial-'.length) : ''
   const organizationTool = Object.keys(organizationSurfaces).find(tool => organizationSurfaces[tool] === activeSurface)
   const hasGroupDraft = useSyncExternalStore(halfGroupDraftSession.subscribe, () =>
     dataset.classes.some(({ id }) => Boolean(halfGroupDraftSession.read(id).draft)))
-  const groupDataChanged = hasGroupDraft || [syntheticHalfGroupProposals, syntheticHalfGroups, syntheticGenders]
+  const groupDataChanged = hasGroupDraft || [syntheticHalfGroupProposals, syntheticHalfGroups, syntheticGenders, tutorialRecordChanges]
     .some(values => Object.keys(values).length > 0)
   useEffect(() => {
-    if (organizationTool) document.querySelector('.tutoring-tool-title h2')?.focus()
-  }, [organizationTool, activeClassId])
+    if (organizationTool || tutorialSection) document.querySelector('.tutoring-tool-title h2')?.focus()
+  }, [organizationTool, tutorialSection, activeClassId])
   const [analysisSortMode, setAnalysisSortMode] = useState('intervention')
-  const [tutorialProfileFilter, setTutorialProfileFilter] = useState('priority')
+  const [tutorialProfileFilter, setTutorialProfileFilter] = useState('all')
   const [selectedTutorialStudentId, setSelectedTutorialStudentId] = useState('')
   const [selectedSociometricStudentId, setSelectedSociometricStudentId] = useState('')
   const [selectedSeatingStudentId, setSelectedSeatingStudentId] = useState('')
@@ -294,7 +247,7 @@ function AssistanceApp() {
   )
   const seatingSeats = useMemo(() => {
     const orderedRows = [...sociometricSummary.studentRows].sort((a, b) => {
-      const categoryOrder = { Rebutjat: 0, Aïllat: 1, Líder: 2, Acceptat: 3 }
+      const categoryOrder = { Rebutjat: 0, Aïllat: 1, Líder: 2, Acceptat: 3, 'Sense dades': 4 }
       return categoryOrder[a.category] - categoryOrder[b.category] ||
         a.student.name.localeCompare(b.student.name, 'ca', { numeric: true })
     })
@@ -310,7 +263,7 @@ function AssistanceApp() {
   }, [seatingVariant, sociometricSummary.studentRows])
   const selectedSeatingSeat = seatingSeats.find((seat) => seat.student?.id === selectedSeatingStudentId)
   const cooperativeGroups = useMemo(() => {
-    const categoryOrder = { Rebutjat: 0, Aïllat: 1, Líder: 2, Acceptat: 3 }
+    const categoryOrder = { Rebutjat: 0, Aïllat: 1, Líder: 2, Acceptat: 3, 'Sense dades': 4 }
     const orderedRows = [...sociometricSummary.studentRows].sort((a, b) =>
       categoryOrder[a.category] - categoryOrder[b.category] ||
       a.student.name.localeCompare(b.student.name, 'ca', { numeric: true }),
@@ -322,12 +275,16 @@ function AssistanceApp() {
       members: [],
       name: `Grup fictici ${index + 1}`,
     }))
-    rotatedRows.forEach((row, index) => groups[index % groups.length].members.push(row))
+    rotatedRows.forEach((row, index) => {
+      const performanceLevel = ({ A: 'alt', B: 'mitjà', C: 'baix', D: 'baix' })[row.student.evaluation] || 'sense-dades'
+      groups[index % groups.length].members.push({ ...row, performanceLevel })
+    })
     return groups.map((group) => {
       const priorityCount = group.members.filter((member) => ['Rebutjat', 'Aïllat'].includes(member.category)).length
       const hasPositiveReference = group.members.some((member) => member.category === 'Líder')
       return {
         ...group,
+        alertTone: priorityCount <= 1 ? 'positive' : 'warning',
         status: priorityCount <= 1 ? 'Equilibrat' : 'A revisar',
         tone: priorityCount <= 1 ? 'positive' : 'warning',
         summary: priorityCount === 0
@@ -389,13 +346,23 @@ function AssistanceApp() {
     setSimulatedAction('')
   }
 
+  function openTutorialSection(section) {
+    setActiveSurface(`tutorial-${section}`)
+    setSearch('')
+    setSimulatedAction('')
+  }
+
   function returnToTutoringHome() {
     setActiveSurface('tutoring')
     setSimulatedAction('')
-    requestAnimationFrame(() => document.querySelector(`[data-organize-tool="${organizationTool}"]`)?.focus())
+    requestAnimationFrame(() => document.querySelector(organizationTool
+      ? `[data-organize-tool="${organizationTool}"]`
+      : `[data-tutoring-section="${tutorialSection}"]`)?.focus())
   }
 
   function resetGroupState() {
+    setTutorialEntries([])
+    setTutorialRecordChanges({})
     halfGroupDraftSession.clear()
     setSyntheticHalfGroupProposals({})
     setSyntheticHalfGroups({})
@@ -452,11 +419,11 @@ function AssistanceApp() {
           <small>
             {dataset.dirty
               ? `${dataset.pendingChangeCount} ${dataset.pendingChangeCount === 1 ? 'canvi temporal' : 'canvis temporals'}`
-              : groupDataChanged ? 'Canvis temporals de mitjos grups' : 'Sense canvis temporals'}
+              : groupDataChanged || tutorialEntries.length ? 'Canvis temporals de tutoria' : 'Sense canvis temporals'}
           </small>
           <button
             className="assistance-reset-button"
-            disabled={!dataset.dirty && !groupDataChanged}
+            disabled={!dataset.dirty && !groupDataChanged && !tutorialEntries.length}
             onClick={() => {
               assistanceAdapter.reset()
               resetGroupState()
@@ -528,6 +495,7 @@ function AssistanceApp() {
                 const tutoringClass = dataset.classes.find((classItem) => classItem.isTutoringGroup)
                 if (tutoringClass) setActiveClassId(tutoringClass.id)
                 setActiveSurface('tutoring')
+                setSearch('')
                 setSelectedTutorialStudentId('')
                 setSimulatedAction('')
               }}
@@ -616,7 +584,7 @@ function AssistanceApp() {
             ))}
           </div>}
         </div>
-        {activeSurface !== 'safe-package' && <label className="assistance-search">
+        {activeSurface !== 'safe-package' && activeSurface !== 'tutoring' && !organizationTool && !tutorialSection && <label className="assistance-search">
           <Search aria-hidden="true" size={18} />
           <span className="sr-only">Cerca un alumne fictici</span>
           <input
@@ -628,8 +596,8 @@ function AssistanceApp() {
         </label>}
       </section>
 
-      <section className="assistance-panel" aria-label={organizationTool ? 'Organització de la classe' : undefined} aria-labelledby={organizationTool ? undefined : 'assistance-class-title'}>
-        {!organizationTool && <div className="assistance-panel-heading">
+      <section className="assistance-panel" aria-label={organizationTool ? 'Organització de la classe' : tutorialSection ? 'Tutoria' : undefined} aria-labelledby={organizationTool || tutorialSection ? undefined : 'assistance-class-title'}>
+        {!organizationTool && !tutorialSection && <div className="assistance-panel-heading">
           <div>
             <span>{activeSurface === 'safe-package' ? 'Tots els grups sintètics' : activeClass.subject}</span>
             <h2 id="assistance-class-title">
@@ -651,11 +619,14 @@ function AssistanceApp() {
           <strong>
             {activeSurface === 'safe-package'
               ? `${dataset.students.length} ${dataset.students.length === 1 ? 'perfil sintètic' : 'perfils sintètics'}`
-              : `${visibleStudents.length} files fictícies`}
+              : activeSurface === 'tutoring' ? `${activeClassStudents.length} alumnes` : `${visibleStudents.length} files fictícies`}
           </strong>
         </div>}
 
-        {activeSurface === 'tutoring' && <GroupToolsMenu onOpen={openOrganizationTool} />}
+        {activeSurface === 'tutoring' && <>
+          <GroupToolsMenu onOpen={openOrganizationTool} />
+          <TutoringSectionMenu available={['evaluation', 'tracking', 'profile', 'student-data']} onOpen={openTutorialSection} />
+        </>}
         {activeSurface === 'overview' && <div className="assistance-quick-actions" aria-label="Canvis sintètics ràpids">
           <span>Prova segura sobre la primera fila visible:</span>
           <button
@@ -694,7 +665,19 @@ function AssistanceApp() {
           <p className="assistance-simulated-action" role="status">{simulatedAction}</p>
         )}
 
-        {activeSurface === 'safe-package' ? <div className="assistance-safe-package-layout">
+        {activeSurface === 'tutoring' ? null : ['evaluation', 'tracking', 'student-data'].includes(tutorialSection) ? (
+          <TutorialPanelsFixture key={`${activeClassId}-${tutorialSection}`} screen={tutorialSection}
+            students={activeClassStudents} classLabel={activeClass.name} onBack={returnToTutoringHome}
+            onReports={() => openTutorialSection('profile')} onGrade={assistanceAdapter.setStudentEvaluation}
+            absenceRecords={dataset.absenceRecords}
+            recordChanges={tutorialRecordChanges}
+            onUpdateRecord={(id, patch) => setTutorialRecordChanges(current => ({ ...current, [id]: { ...current[id], ...patch } }))}
+            onDeleteRecord={id => setTutorialRecordChanges(current => ({ ...current, [id]: null }))}
+            addedRecords={tutorialEntries.filter(record => record.classId === activeClassId)}
+            onAddRecord={record => setTutorialEntries(current => [...current, {
+              ...record, id: crypto.randomUUID(), classId: activeClassId,
+            }])} />
+        ) : activeSurface === 'safe-package' ? <div className="assistance-safe-package-layout">
           <SafeAssistancePackageImportPanel onLoadPackage={loadSafePackage} />
           <SafeAssistanceExportPanel state={safeExportDemoState} />
         </div> : activeSurface === 'overview' ? <><button type="button" className="primary-action" onClick={() => setSharingPreview(true)}>Provar compartició amb direcció</button>{sharingPreview && <StudentOverviewSharingDialog service={syntheticSharingService} classId={activeClassId} className={activeClass.name} onClose={() => setSharingPreview(false)} getSnapshot={() => buildStudentOverviewSnapshot({ activeClass, rows: overviewRows, showTutoringColumns: true })} />}<button className="primary-action" type="button" onClick={() => setConsultationPreview((value) => !value)}>{consultationPreview ? 'Tornar a la vista docent' : 'Provar consulta de direcció'}</button>{consultationPreview ? <StudentOverviewConsultation snapshot={buildStudentOverviewSnapshot({ activeClass, rows: overviewRows, showTutoringColumns: true })} updatedAt="2026-10-08T10:00:00Z" expiresAtEpochMs={Date.now() + 86400000} /> : <StudentOverviewTable
@@ -804,6 +787,7 @@ function AssistanceApp() {
               </button>
           </TutoringToolHeader>
           <section className="assistance-cooperative-main">
+            <CooperativeRosterLegend />
             <CooperativeGroupGrid
               groups={cooperativeGroups}
               onSelectGroup={(group) => {
@@ -878,7 +862,7 @@ function AssistanceApp() {
             <SociogramInsights key={activeClassId} students={activeClassStudents} rows={sociometricSummary.studentRows}
               metrics={{ ...sociometricSummary.metrics, rejectionDensity: Math.round(sociometricSummary.studentRows.reduce((total, row) => total + row.avoidReceived, 0) / Math.max(1, activeClassStudents.length * (activeClassStudents.length - 1)) * 100) }}
               subgroups={buildSocialSubgroups(activeClassStudents, (dataset.sociometricRelations || []).map((relation) => ({ ...relation, type: relation.type === 'positive' ? 'friendship' : relation.type })))}
-              hasRelations={sociometricSummary.relationCount > 0} onSelectStudent={setSelectedSociometricStudentId} />
+              hasRelations={sociometricSummary.metrics.hasSocialEvidence} onSelectStudent={setSelectedSociometricStudentId} />
             <SociometricSummaryPanel
               categoryRows={sociometricSummary.categoryRows}
               eyebrow="Lectura sintètica"
@@ -909,7 +893,7 @@ function AssistanceApp() {
                     type="button"
                   >
                     <strong>{row.student.name}</strong>
-                    <span>{row.category}</span>
+                    <span data-unknown={row.category === 'Sense dades' || undefined}>{row.category}</span>
                     <small>{row.positiveReceived} eleccions · {row.avoidReceived} rebuigs</small>
                   </button>
                 ))}
@@ -922,7 +906,7 @@ function AssistanceApp() {
               <>
                 <h3>{selectedSociometricStudent.student.name}</h3>
                 <dl>
-                  <div><dt>Categoria simulada</dt><dd>{selectedSociometricStudent.category}</dd></div>
+                  <div><dt>Categoria simulada</dt><dd data-unknown={selectedSociometricStudent.category === 'Sense dades' || undefined}>{selectedSociometricStudent.category}</dd></div>
                   <div><dt>Eleccions rebudes</dt><dd>{selectedSociometricStudent.positiveReceived}</dd></div>
                   <div><dt>Rebuigs rebuts</dt><dd>{selectedSociometricStudent.avoidReceived}</dd></div>
                   <div><dt>Parelles recíproques del grup</dt><dd>{sociometricSummary.reciprocalPairCount}</dd></div>
@@ -932,14 +916,22 @@ function AssistanceApp() {
             <p>Sense qüestionaris públics, enllaços, respostes reals, notes lliures ni sincronització.</p>
           </aside>
         </div> : <div className="assistance-tutoring-layout">
+          <TutoringSectionHeader sectionId="profile" classLabel={activeClass.name} onBack={returnToTutoringHome} />
           <article className="assistance-tutoring-card">
             <div className="assistance-tutoring-heading">
               <div>
-                <span>Informes tutorials ficticis</span>
-                <h3>Perfils per preparar</h3>
+                <h3>Fitxes individuals</h3>
               </div>
+            </div>
+            <label className="tutorial-report-search"><Search aria-hidden="true" size={17} />
+              <input type="search" aria-label="Cercar un alumne per preparar l’informe" value={search}
+                placeholder="Cercar un alumne" onChange={event => setSearch(event.target.value)} />
+            </label>
+            <details className="tutorial-report-list-filters">
+              <summary>Filtres de la llista{tutorialProfileFilter !== 'all' && ' · actius'}</summary>
               <div className="tutorial-profile-filter-tabs" aria-label="Filtre d’informes tutorials ficticis">
                 <button
+                  aria-pressed={tutorialProfileFilter === 'priority'}
                   className={tutorialProfileFilter === 'priority' ? 'active' : ''}
                   onClick={() => setTutorialProfileFilter('priority')}
                   type="button"
@@ -947,6 +939,7 @@ function AssistanceApp() {
                   Prioritaris
                 </button>
                 <button
+                  aria-pressed={tutorialProfileFilter === 'all'}
                   className={tutorialProfileFilter === 'all' ? 'active' : ''}
                   onClick={() => setTutorialProfileFilter('all')}
                   type="button"
@@ -954,7 +947,7 @@ function AssistanceApp() {
                   Tots
                 </button>
               </div>
-            </div>
+            </details>
             <TutorialProfileList
               emptyText="Aquest filtre no té cap alumne fictici."
               onSelectProfile={(row) => {

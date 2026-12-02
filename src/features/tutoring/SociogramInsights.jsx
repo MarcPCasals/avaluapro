@@ -6,6 +6,9 @@ import './SociogramInsights.css'
 export function SociogramInsights({ students, rows, metrics, subgroups, hasRelations, onSelectStudent }) {
   const [expanded, setExpanded] = useState('')
   const detailsId = useId()
+  if (!hasRelations) {
+    return <p className="empty-state compact">Sense dades. Calen afinitats o rebuigs socials per analitzar el grup.</p>
+  }
   const report = summarizeSociometricGender(students, rows, hasRelations)
   const toggle = (key) => setExpanded((current) => current === key ? '' : key)
   const genderCard = (metric, label) => {

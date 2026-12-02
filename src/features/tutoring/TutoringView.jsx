@@ -1,5 +1,7 @@
+import { TutoringSectionMenu, TutoringSectionHeader } from './TutoringSectionMenu'
 import { SeatingNextNotes } from './SeatingNextNotes'
 import './CooperativeWorkspace.css'
+import { TutorialEvaluationWorkspace } from './TutorialEvaluationWorkspace'
 import { TutorialBalanceImportPanel } from './balanceImport/TutorialBalanceImportPanel.jsx'
 import { getTutorialBalanceGrades, formatTutorialReportGrade } from '../../lib/tutorialBalanceGrades.js'
 import './doipEditor.css'
@@ -12,12 +14,12 @@ import { SociogramInsights } from './SociogramInsights'
 import { buildSocialSubgroups, getPositiveComponentMap } from './sociometricSubgroupUtils.js'
 import { TutoringToolHeader } from './TutoringToolHeader'
 import { GroupToolsMenu } from './GroupToolsMenu'
+import { CooperativeGroupStatus, CooperativeMemberRow, CooperativeRosterLegend } from './CooperativeRosterSignals.jsx'
 import { HalfGroupsPanel } from './HalfGroupsPanel'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   AlertTriangle,
   Armchair,
-  ArrowLeft,
   ArrowRightLeft,
   Ban,
   BarChart3,
@@ -40,7 +42,6 @@ import {
   Loader2,
   Lock,
   MapPin,
-  MessageCircle,
   Move,
   Network,
   Pencil,
@@ -64,18 +65,17 @@ import {
   X,
 } from 'lucide-react'
 import { EducandEmailInput } from '../../components/EducandEmailInput'
-import { ContextualHelp, ContextualTab } from '../../components/ContextualHelp'
+import { ContextualHelp } from '../../components/ContextualHelp'
 import { Modal } from '../../components/Modal'
 import { canonicalizeSubjectName, getSubjectStructure, SUBJECT_AREAS } from '../../data/subjects'
 import { downloadBlob, getTodaySlug } from '../../lib/downloads'
 import { normalizeEducandEmail } from '../../lib/email'
-import {
-  buildFamilyInterviewNote,
-  createFamilyInterviewDraft,
-  FAMILY_INTERVIEW_TOPICS,
-} from '../../lib/familyInterview'
-import { createStudentInterviewDraft, prepareStudentInterview } from '../../lib/studentInterviewTemplate'
-import { StudentInterviewAnswers, StudentInterviewForm } from './StudentInterviewForm'
+import { StudentInterviewAnswers } from './StudentInterviewForm'
+import { TutorialTrackingStudentDetail } from './TutorialTrackingStudentDetail'
+import { TutorialTrackingOverview } from './TutorialTrackingOverview'
+import { TutorialTrackingAnnotationEditor } from './TutorialTrackingAnnotationEditor'
+import { getRecordTypeMeta, isTutorialRegistryRecord, TUTORING_RECORD_TYPES, TUTORING_REGISTRY_TYPES } from './tutorialTracking.js'
+import { getAbsenceTimeParts, getStudentAbsenceHours, getStudentAbsenceRecords } from '../../lib/attendance.js'
 import {
   ensureSociometricSurveyPublicForm,
   listSociometricSurveyResponses,
@@ -142,57 +142,14 @@ const TUTORING_CHANGE_LABELS = {
   tutorialStudentRoles: 'rols',
 }
 
-const TUTORING_PANEL_HELP = {
-  coordination: 'Espai privat compartit amb el cotutor per conversar, deixar avisos urgents i preparar recordatoris comuns.',
-  evaluation: 'Resumeix la situació acadèmica del grup de tutoria i permet incorporar notes d’altres docents per orientar el seguiment.',
-  tracking: 'Centralitza entrevistes, acords, anotacions, absències i actuacions tutorials de cada alumne.',
-  relationships: 'Analitza les relacions del grup amb sociogrames i facilita la creació de grups cooperatius i disposicions d’aula.',
-  'student-data': 'Consulta antecedents, dades personals necessàries i informació aportada per l’alumnat o les famílies.',
-  profile: 'Genera i consulta informes tutorials individuals a partir de les dades recollides durant el curs.',
-  'tutorial-planning': 'Planifica les sessions específiques de tutoria amb les mateixes eines de programació, agenda i activitats.',
-}
 const TUTORING_CHANGE_COLLECTIONS = new Set(['classes', ...Object.keys(TUTORING_CHANGE_LABELS)])
 import {
   getSeatingObjectiveWeights,
   getSeatingZoneIterationState,
   selectBestSeatingCandidate,
 } from './seatingIterationUtils'
-import { buildSociometricStudentReports } from './sociometricStudentProfileUtils'
+import { buildSociometricRows, buildSociometricStudentReports, getSociometricEvidence, SOCIOMETRIC_CATEGORY_META } from './sociometricStudentProfileUtils'
 import { resolveEffectiveTutorialAcademicProfile } from './tutorialAcademicLookUtils'
-
-const TUTORING_RECORD_TYPES = [
-  { id: 'agenda', label: 'Notes a l’agenda', tone: 'amber' },
-  { id: 'incident', label: 'Fulls d’incidents', tone: 'red' },
-  { id: 'classroom-expulsion', label: 'Expulsions d’aula', tone: 'violet' },
-  { id: 'center-expulsion', label: 'Expulsions de centre', tone: 'slate' },
-  { id: 'doip', label: 'DOIPs equip educatiu', tone: 'blue' },
-]
-const TUTORING_REGISTRY_TYPES = [
-  { id: 'family-contact', label: 'Contacte amb la família', shortLabel: 'Família', tone: 'teal' },
-  { id: 'student-interview', label: 'Entrevista amb l’alumne', shortLabel: 'Entrevista', tone: 'sky' },
-  { id: 'tutorial-observation', label: 'Observació tutorial', shortLabel: 'Observació', tone: 'indigo' },
-  { id: 'team-information', label: 'Informació de l’equip educatiu', shortLabel: 'Equip educatiu', tone: 'blue' },
-  { id: 'guidance', label: 'Orientació rebuda', shortLabel: 'Orientació', tone: 'violet' },
-  { id: 'agreement', label: 'Acord o mesura', shortLabel: 'Acord', tone: 'green' },
-  { id: 'other-tutorial', label: 'Altres informacions', shortLabel: 'Altres', tone: 'slate' },
-]
-const ALL_TUTORING_RECORD_TYPES = [...TUTORING_REGISTRY_TYPES, ...TUTORING_RECORD_TYPES]
-const TUTORING_REGISTRY_TYPE_IDS = new Set(TUTORING_REGISTRY_TYPES.map((type) => type.id))
-const FAMILY_CONTACT_CHANNELS = [
-  { id: 'phone', label: 'Trucada' },
-  { id: 'meeting', label: 'Reunió' },
-  { id: 'email', label: 'Correu' },
-  { id: 'message', label: 'Missatge' },
-]
-const FAMILY_CONTACT_OUTCOMES = [
-  { id: 'contacted', label: 'Contacte establert' },
-  { id: 'no-answer', label: 'Sense resposta' },
-  { id: 'message-left', label: 'Missatge deixat' },
-]
-const TUTORING_AGENDA_NOTE_TYPES = [
-  { id: 'work', label: 'Treball' },
-  { id: 'behavior', label: 'Comportament' },
-]
 
 const MULTIPLE_INTELLIGENCE_OPTIONS = [
   { id: 'linguistic', label: 'Lingüística' },
@@ -365,18 +322,9 @@ const SOCIOMETRIC_POSITIVE_LIMIT = 4
 const SOCIOMETRIC_AVOID_LIMIT = 3
 const TEACHER_OBSERVATION_RELATION_SOURCE = 'teacher-observation'
 const SOCIOMETRIC_PUBLIC_FORM_SOURCE = 'sociometric-public-form'
-const SOCIOMETRIC_CATEGORY_META = {
-  Líder: { id: 'leader', label: 'Líder', tone: 'green', description: 'Molta elecció positiva i poc rebuig.' },
-  Promig: { id: 'average', label: 'Promig', tone: 'blue', description: 'Bona acceptació general i relació fluida amb el grup.' },
-  Acceptat: { id: 'accepted', label: 'Acceptat', tone: 'cyan', description: 'Poca afinitat explícita, però sense rebuig significatiu.' },
-  Controvertit: { id: 'controversial', label: 'Controvertit', tone: 'orange', description: 'Rep eleccions positives i també rebuigs; perfil polaritzat.' },
-  Aïllat: { id: 'isolated', label: 'Aïllat', tone: 'gray', description: 'Poques connexions registrades.' },
-  Rebutjat: { id: 'rejected', label: 'Rebutjat', tone: 'red', description: 'Rep rebuigs alts i el balanç social és clarament negatiu.' },
-}
 const VALID_IMPORT_GRADES = new Set(['A', 'B', 'C', 'D', 'NA'])
 const EMPTY_IMPORT_MARKS = new Set(['', '-', '—', '.'])
 const TUTORING_TEXT_LIMIT = 700
-const FAMILY_INTERVIEW_FIELD_LIMIT = 1400
 
 function DoipFormattedText({ text }) {
   return <span style={{ whiteSpace: 'pre-wrap' }}>{String(text || '').split(/(\*\*[^*]+\*\*)/g).map((part, index) =>
@@ -456,107 +404,6 @@ function DoipTextField({ label, value, onChange, disabled, required = false, pla
   </div>
 }
 
-function FamilyInterviewTemplate({ draft, onChange, onToggleTopic }) {
-  return (
-    <section className="family-interview-template">
-      <header>
-        <HeartHandshake size={21} />
-        <div>
-          <strong>Guió de l’entrevista</strong>
-          <span>Comença pel que funciona, escolta la família i acaba amb acords concrets.</span>
-        </div>
-      </header>
-
-      <fieldset className="family-interview-topics">
-        <legend>Temes que tractareu</legend>
-        <div>{FAMILY_INTERVIEW_TOPICS.map((topic) => (
-          <button
-            aria-pressed={draft.topics.includes(topic.id)}
-            className={draft.topics.includes(topic.id) ? 'active' : ''}
-            key={topic.id}
-            onClick={() => onToggleTopic(topic.id)}
-            type="button"
-          >{topic.label}</button>
-        ))}</div>
-      </fieldset>
-
-      <div className="family-interview-fields">
-        <label className="full">
-          Motiu i objectiu de la reunió
-          <textarea
-            maxLength={FAMILY_INTERVIEW_FIELD_LIMIT}
-            onChange={(event) => onChange('objective', event.target.value)}
-            placeholder="Què volem entendre, compartir o acordar avui?"
-            required
-            value={draft.objective}
-          />
-        </label>
-        <label>
-          Fortaleses i evolució positiva
-          <textarea
-            maxLength={FAMILY_INTERVIEW_FIELD_LIMIT}
-            onChange={(event) => onChange('strengths', event.target.value)}
-            placeholder="Què està funcionant i quins progressos volem reconèixer?"
-            value={draft.strengths}
-          />
-        </label>
-        <label>
-          Mirada del centre
-          <textarea
-            maxLength={FAMILY_INTERVIEW_FIELD_LIMIT}
-            onChange={(event) => onChange('schoolView', event.target.value)}
-            placeholder="Aprenentatge, hàbits, assistència, benestar, convivència o suports."
-            value={draft.schoolView}
-          />
-        </label>
-        <label>
-          Aportacions de la família
-          <textarea
-            maxLength={FAMILY_INTERVIEW_FIELD_LIMIT}
-            onChange={(event) => onChange('familyView', event.target.value)}
-            placeholder="Què observa la família? Què li preocupa i què creu que ajuda?"
-            value={draft.familyView}
-          />
-        </label>
-        <label>
-          Veu de l’alumne · si participa
-          <textarea
-            maxLength={FAMILY_INTERVIEW_FIELD_LIMIT}
-            onChange={(event) => onChange('studentVoice', event.target.value)}
-            placeholder="Com valora la situació i què es proposa?"
-            value={draft.studentVoice}
-          />
-        </label>
-      </div>
-
-      <div className="family-interview-agreements">
-        <header><ClipboardList size={17} /><div><strong>Acords i responsables</strong><span>Escriu accions petites, concretes i revisables.</span></div></header>
-        <label>
-          Tutor o centre
-          <textarea maxLength={FAMILY_INTERVIEW_FIELD_LIMIT} onChange={(event) => onChange('schoolCommitments', event.target.value)} placeholder="Què farem des del centre?" value={draft.schoolCommitments} />
-        </label>
-        <label>
-          Família
-          <textarea maxLength={FAMILY_INTERVIEW_FIELD_LIMIT} onChange={(event) => onChange('familyCommitments', event.target.value)} placeholder="Què farà la família?" value={draft.familyCommitments} />
-        </label>
-        <label>
-          Alumne
-          <textarea maxLength={FAMILY_INTERVIEW_FIELD_LIMIT} onChange={(event) => onChange('studentCommitments', event.target.value)} placeholder="Què provarà o farà l’alumne?" value={draft.studentCommitments} />
-        </label>
-      </div>
-
-      <label className="full family-interview-other">
-        Altres informacions rellevants · opcional
-        <textarea
-          maxLength={FAMILY_INTERVIEW_FIELD_LIMIT}
-          onChange={(event) => onChange('other', event.target.value)}
-          placeholder="Anota només la informació educativa necessària per al seguiment."
-          value={draft.other}
-        />
-      </label>
-    </section>
-  )
-}
 const RELATION_NOTE_LIMIT = 400
 const SEATING_GRID_COLUMNS = 9
 const SEATING_GRID_ROWS = 5
@@ -576,14 +423,6 @@ const DEFAULT_SEATING_ACTIVE_SEATS = [
 
 function countByType(records, type) {
   return records.filter((record) => record.type === type).length
-}
-
-function getRecordTypeMeta(type) {
-  return ALL_TUTORING_RECORD_TYPES.find((item) => item.id === type) || TUTORING_REGISTRY_TYPES.at(-1)
-}
-
-function isTutorialRegistryRecord(record) {
-  return TUTORING_REGISTRY_TYPE_IDS.has(record?.type)
 }
 
 function getRelationTypeMeta(type) {
@@ -657,34 +496,6 @@ function buildSociometricStatDrilldownItems({ relationKey, relations, studentId 
     .sort((a, b) => b.weight - a.weight || a.name.localeCompare(b.name, 'ca'))
 }
 
-function getSociometricCategory({
-  avoidReceived,
-  p15,
-  p40,
-  p60Avoid,
-  p75Avoid,
-  p85,
-  positiveGiven,
-  positiveReceived,
-}) {
-  const highPositive = positiveReceived >= Math.max(1, p40)
-  const veryHighPositive = positiveReceived >= Math.max(1, p85)
-  const moderateAvoid = avoidReceived >= Math.max(1, p60Avoid)
-  const highAvoid = avoidReceived >= Math.max(1, p75Avoid)
-  const lowPositive = positiveReceived <= p15
-  const positiveBalance = positiveReceived - avoidReceived
-  const clearlyRejected = highAvoid && (positiveReceived === 0 || positiveBalance <= -1 || (lowPositive && avoidReceived >= 2))
-
-  if (veryHighPositive && avoidReceived <= p60Avoid) return 'Líder'
-  if (highAvoid && highPositive && positiveBalance >= 0) return 'Controvertit'
-  if (highAvoid && highPositive && positiveReceived >= Math.max(1, avoidReceived - 1)) return 'Controvertit'
-  if (clearlyRejected) return 'Rebutjat'
-  if (highPositive && moderateAvoid) return 'Controvertit'
-  if (lowPositive && positiveGiven <= 1 && avoidReceived <= p60Avoid) return 'Aïllat'
-  if (highPositive && avoidReceived <= p60Avoid) return 'Promig'
-  return 'Acceptat'
-}
-
 function getSociometricCategoryExplanation(row) {
   if (!row) return ''
 
@@ -741,12 +552,6 @@ function getStableUnitInterval(value) {
     .split('')
     .reduce((total, char, index) => (total + char.charCodeAt(0) * (index + 11)) % 1009, 17)
   return hash / 1009
-}
-
-function getPercentile(sortedValues, ratio) {
-  if (!sortedValues.length) return 0
-  const index = Math.min(sortedValues.length - 1, Math.max(0, Math.ceil(sortedValues.length * ratio) - 1))
-  return sortedValues[index]
 }
 
 function getSociogramInitials(name) {
@@ -1111,15 +916,18 @@ function getStoredTutorialCompetencyGradeSource(tutorialMarks, classId, studentI
   )
   if (directMark?.value) {
     const balance = getTutorialBalanceGrades(directMark)
-    if (balance) return { ...balance, hasBalanceGrades: true, source: balance.modified ? 'modified' : 'manual', trackingSummary: directMark.source?.trackingSummary || null }
-    return directMark.modified || directMark.source?.modified
-      ? {
-          source: 'modified',
-          trackingSummary: directMark.source?.trackingSummary || null,
-          value: directMark.value,
-          modified: true,
-        }
-      : { source: 'manual', trackingSummary: directMark.source?.trackingSummary || null, value: directMark.value }
+    const modified = balance ? balance.modified : Boolean(directMark.modified || directMark.source?.modified)
+    const origin = directMark.source
+    const sourceLabel = origin?.linkedClassName || origin?.sourceClassName || (origin?.packageId ? 'Notes importades' : '')
+    return {
+      ...balance,
+      hasBalanceGrades: Boolean(balance),
+      modified,
+      source: modified ? 'modified' : 'manual',
+      sourceLabel: [sourceLabel, origin?.sourceUtName].filter(Boolean).join(' · '),
+      trackingSummary: origin?.trackingSummary || null,
+      value: directMark.value,
+    }
   }
 
   const legacyCriterionGrades = competency.criteria
@@ -1407,9 +1215,8 @@ function summarizeTutorialData({
           tutorialMarks,
         })
         const grade = gradeSource.value
-        if (!grade) return
-
         const score = getNumericFromGrade(grade)
+        if (!score) return
         const row = {
           areaId: subjectOption.areaId,
           areaName: subjectOption.areaName,
@@ -1418,7 +1225,7 @@ function summarizeTutorialData({
           ...(gradeSource.hasBalanceGrades ? { standardGrade: gradeSource.standardGrade, progressGrade: gradeSource.progressGrade, modified: gradeSource.modified } : {}),
           grade,
           score,
-          sourceLabel: gradeSource.utName || 'Dades manuals',
+          sourceLabel: gradeSource.sourceLabel || gradeSource.utName || (gradeSource.hasBalanceGrades ? 'Balanç BE/BP' : gradeSource.modified ? 'Competència modificada' : 'Notes tutorials'),
           sourceOrder: Number.isFinite(gradeSource.utOrder) ? gradeSource.utOrder : 999,
           trackingSummary: gradeSource.trackingSummary || null,
           notDeveloped: isNotDeveloped(grade),
@@ -1438,7 +1245,7 @@ function summarizeTutorialData({
       preferredSubject,
       subjectOptions,
     })
-    const evaluatedCompetencies = academicLook.evaluatedCompetencies
+    const evaluatedCompetencies = academicLook.evaluatedCompetencies.filter((item) => item.score > 0)
     evaluatedCompetencies.forEach(addAcademicRowToBuckets)
 
     const notDevelopedCount = evaluatedCompetencies.filter((item) => item.notDeveloped).length
@@ -1564,13 +1371,12 @@ function summarizeTutorialRecords({ students, records }) {
     })
     .sort((a, b) => b.total - a.total || a.student.name.localeCompare(b.student.name, 'ca'))
 
-  const recentRecords = [...records]
+  const historyRecords = [...records]
     .sort((a, b) => {
       const dateCompare = String(b.date || '').localeCompare(String(a.date || ''))
       if (dateCompare !== 0) return dateCompare
       return String(b.createdAt || '').localeCompare(String(a.createdAt || ''))
     })
-    .slice(0, 8)
     .map((record) => ({
       ...record,
       student: studentsById.get(record.studentId),
@@ -1579,7 +1385,7 @@ function summarizeTutorialRecords({ students, records }) {
 
   return {
     studentRows,
-    recentRecords,
+    historyRecords,
     registryRecords: records.filter(isTutorialRegistryRecord),
     importantRecords: records.filter(
       (record) => isTutorialRegistryRecord(record) && record.isImportant && record.followUpStatus !== 'done',
@@ -1667,11 +1473,8 @@ function summarizeTutorialRelations({ relations, students }) {
 }
 
 function summarizeSociometricMetrics({ relations, students }) {
-  const positiveRelations = relations.filter((relation) => relation.type === 'friendship')
-  const avoidRelations = relations.filter(
-    (relation) => relation.type === 'avoid' && isSociometricSocialRelation(relation),
-  )
-  const workRelations = relations.filter((relation) => relation.type === 'positive')
+  const evidence = getSociometricEvidence(students, relations)
+  const { positiveRelations, avoidRelations, workRelations, hasSocialEvidence } = evidence
   const possibleDirected = students.length * Math.max(0, students.length - 1)
   const reciprocalPairs = new Set()
 
@@ -1683,56 +1486,18 @@ function summarizeSociometricMetrics({ relations, students }) {
     if (hasReverse) reciprocalPairs.add([relation.sourceStudentId, relation.targetStudentId].sort().join('__'))
   })
 
-  const rows = students.map((student) => {
-    const positiveReceived = getWeightedRelationCount(
-      positiveRelations.filter((relation) => relation.targetStudentId === student.id),
-    )
-    const positiveGiven = getWeightedRelationCount(
-      positiveRelations.filter((relation) => relation.sourceStudentId === student.id),
-    )
-    const avoidReceived = getWeightedRelationCount(
-      avoidRelations.filter((relation) => relation.targetStudentId === student.id),
-    )
-    const avoidGiven = getWeightedRelationCount(
-      avoidRelations.filter((relation) => relation.sourceStudentId === student.id),
-    )
-    return { avoidGiven, avoidReceived, positiveGiven, positiveReceived, student }
-  })
-  const positiveReceivedValues = rows.map((row) => row.positiveReceived).sort((a, b) => a - b)
-  const avoidReceivedValues = rows.map((row) => row.avoidReceived).sort((a, b) => a - b)
-  const p15 = getPercentile(positiveReceivedValues, 0.15)
-  const p40 = getPercentile(positiveReceivedValues, 0.4)
-  const p60Avoid = getPercentile(avoidReceivedValues, 0.6)
-  const p75Avoid = getPercentile(avoidReceivedValues, 0.75)
-  const p85 = getPercentile(positiveReceivedValues, 0.85)
-
-  const classifiedRows = rows.map((row) => {
-    const { avoidGiven, avoidReceived, positiveGiven, positiveReceived, student } = row
-    const category = getSociometricCategory({
-      avoidReceived,
-      p15,
-      p40,
-      p60Avoid,
-      p75Avoid,
-      p85,
-      positiveGiven,
-      positiveReceived,
-    })
-
-    const categoryMeta = SOCIOMETRIC_CATEGORY_META[category] || SOCIOMETRIC_CATEGORY_META.Promig
-    const nodeSizeClass = positiveReceived >= Math.max(1, p85) ? 'node-large' : positiveReceived >= Math.max(1, p40) ? 'node-medium' : 'node-small'
-    return { avoidGiven, avoidReceived, category, categoryMeta, nodeSizeClass, positiveGiven, positiveReceived, student }
-  })
+  const classifiedRows = buildSociometricRows(students, evidence)
   const categoryCounts = ['Líder', 'Acceptat', 'Promig', 'Controvertit', 'Aïllat', 'Rebutjat'].map((category) => ({
     category,
     count: classifiedRows.filter((row) => row.category === category).length,
   }))
   const socialComponentMap = getPositiveComponentMap(students, positiveRelations)
-  const subgroupCount = new Set(socialComponentMap.values()).size
+  const subgroupCount = hasSocialEvidence ? new Set(socialComponentMap.values()).size : 0
   const subgroups = buildSocialSubgroups(students, positiveRelations)
   const meaningfulSubgroupCount = subgroups.length
 
   return {
+    hasSocialEvidence,
     categoryCounts,
     density:
       possibleDirected > 0
@@ -1810,6 +1575,11 @@ function getSociometricCategoryRisk(category) {
 }
 
 function buildSociometricComparisonReport({ endMetrics, startMetrics, students }) {
+  const comparable = startMetrics.hasSocialEvidence && endMetrics.hasSocialEvidence
+  if (!comparable) return {
+    comparable, metricRows: [], improvedStudents: [], worsenedStudents: [], newLeaders: [],
+    resolvedPriorityStudents: [], actions: [], summary: 'Sense dades per comparar els perfils socials.',
+  }
   const startRowsByStudentId = new Map((startMetrics.rows || []).map((row) => [row.student.id, row]))
   const endRowsByStudentId = new Map((endMetrics.rows || []).map((row) => [row.student.id, row]))
   const metricRows = [
@@ -1945,6 +1715,7 @@ function buildSociometricComparisonReport({ endMetrics, startMetrics, students }
   ]
 
   return {
+    comparable,
     actions,
     improvedStudents,
     metricRows,
@@ -2099,8 +1870,9 @@ function getSociogramPosition(studentId, fallback, positionsByStudentId) {
 }
 
 function getSociogramRingDefinitions(sociometricRows) {
-  const order = ['leader', 'average', 'accepted', 'controversial', 'isolated', 'rejected']
+  const order = ['leader', 'average', 'accepted', 'controversial', 'isolated', 'rejected', 'unknown']
   const labels = {
+    unknown: 'Sense dades',
     accepted: 'Acceptats',
     average: 'Promig',
     controversial: 'Controvertits',
@@ -2123,8 +1895,8 @@ function getSociogramRingDefinitions(sociometricRows) {
   return occupied.map((categoryId) => ({
     categoryId,
     label: labels[categoryId] || categoryId,
-    xRadius: occupied.length <= 1 ? 0 : radiusByCategory[categoryId]?.x || 36,
-    yRadius: occupied.length <= 1 ? 0 : radiusByCategory[categoryId]?.y || 26,
+    xRadius: categoryId === 'unknown' ? 36 : occupied.length <= 1 ? 0 : radiusByCategory[categoryId]?.x || 36,
+    yRadius: categoryId === 'unknown' ? 29 : occupied.length <= 1 ? 0 : radiusByCategory[categoryId]?.y || 26,
   }))
 }
 
@@ -2331,13 +2103,15 @@ function summarizeTutorialGroup({ recordRowsByStudent, tutorialRecordSummary, tu
         (profile.evaluatedCount > 0 && profile.averageScore <= 2 ? 2 : 0)
       const score = academicSeverity + recordSeverity
       const reasons = []
-      if (profile.notDevelopedCount > 0) reasons.push(`${profile.notDevelopedCount} competència/es no assolides`)
-      if (profile.notDevelopedPercent >= 30) reasons.push(`${formatPercent(profile.notDevelopedPercent)} no assolides`)
-      if (recordRow?.agenda) reasons.push(`${recordRow.agenda} nota/es a l’agenda`)
-      if (recordRow?.incident) reasons.push(`${recordRow.incident} incident/s`)
-      if ((recordRow?.classroomExpulsion || 0) + (recordRow?.centerExpulsion || 0) > 0) {
-        reasons.push(`${(recordRow?.classroomExpulsion || 0) + (recordRow?.centerExpulsion || 0)} expulsió/ns`)
+      if (profile.notDevelopedCount > 0) {
+        reasons.push(`${profile.notDevelopedCount} de ${profile.evaluatedCount} resultats D o NA`)
+      } else if (profile.evaluatedCount > 0 && profile.averageScore <= 2) {
+        reasons.push(`Mitjana ${formatAverageGrade(profile.averageScore)}`)
       }
+      if (recordRow?.agenda) reasons.push(`${recordRow.agenda} ${recordRow.agenda === 1 ? 'nota' : 'notes'} a l’agenda`)
+      if (recordRow?.incident) reasons.push(`${recordRow.incident} ${recordRow.incident === 1 ? 'incident' : 'incidents'}`)
+      const expulsions = (recordRow?.classroomExpulsion || 0) + (recordRow?.centerExpulsion || 0)
+      if (expulsions) reasons.push(`${expulsions} ${expulsions === 1 ? 'expulsió' : 'expulsions'}`)
 
       return {
         academicSeverity,
@@ -2357,20 +2131,25 @@ function summarizeTutorialGroup({ recordRowsByStudent, tutorialRecordSummary, tu
         a.profile.student.name.localeCompare(b.profile.student.name, 'ca'),
     )
 
-  const totalRecords = tutorialRecordSummary.studentRows.reduce((total, row) => total + row.total, 0)
   const studentsWithData = new Set([
     ...academicProfiles.map((profile) => profile.student.id),
     ...tutorialRecordSummary.studentsWithRecords.map((row) => row.student.id),
   ])
 
   return {
-    academicCoveragePercent:
-      tutorialSummary.studentProfiles.length > 0
-        ? (academicProfiles.length / tutorialSummary.studentProfiles.length) * 100
-        : 0,
-    priorityStudents,
+    studentCount: tutorialSummary.studentProfiles.length,
+    currentStudentCount: academicProfiles.filter((profile) => profile.hasCurrentAcademicData).length,
+    antecedentStudentCount: academicProfiles.filter((profile) => profile.usedAntecedents).length,
+    evaluatedCount: tutorialSummary.evaluatedCount,
+    notDevelopedCount: tutorialSummary.notDevelopedCount,
+    gradeCounts: tutorialSummary.globalGradeCounts,
     studentsWithData: studentsWithData.size,
-    totalRecords,
+    priorities: priorityStudents.map(({ profile, reasons }) => ({
+      id: profile.student.id,
+      name: profile.student.name,
+      reasons,
+      sourceLabel: profile.usedAntecedents ? profile.academicSourceLabel : '',
+    })),
   }
 }
 
@@ -3630,19 +3409,6 @@ function TutoringBulkImportModal({
   )
 }
 
-function TutorialStatsCard({ icon: Icon, label, value, detail, tone = 'neutral', onClick }) {
-  const Component = onClick ? 'button' : 'article'
-  return (
-    <Component className={`tutorial-stat-card ${tone}`} onClick={onClick} type={onClick ? 'button' : undefined}>
-      <Icon size={20} />
-      <span>{label}</span>
-      <strong>{value}</strong>
-      <small>{detail}</small>
-      {onClick && <em>Consultar</em>}
-    </Component>
-  )
-}
-
 function TutorialGroupGradeChart({ summary }) {
   const points = summary.trajectory || []
   const hasTrend = points.length > 0
@@ -3660,13 +3426,13 @@ function TutorialGroupGradeChart({ summary }) {
     <article className="tutorial-chart-card tutorial-line-chart-card">
       <header>
         <div>
-          <span>Trajectòria temporal</span>
+          <span>Resultats per origen</span>
           <strong>{summary.globalAverageGrade}</strong>
         </div>
         <small>Mitjana global de totes les assignatures amb dades</small>
       </header>
       {hasTrend ? (
-        <svg className="tutorial-line-chart" role="img" viewBox={`0 0 ${width} ${height}`}>
+        <svg aria-label={points.map((point) => `${point.label}: ${point.averageGrade}`).join(', ')} className="tutorial-line-chart" role="img" viewBox={`0 0 ${width} ${height}`}>
           {[4, 3, 2, 1].map((score) => (
             <g key={score}>
               <line x1={padding.left} x2={width - padding.right} y1={getY(score)} y2={getY(score)} />
@@ -4024,19 +3790,25 @@ function TutorialStudentProfileModal({
   const selectedPrintSections = Object.values(printSections).filter(Boolean).length
   const togglePrintSection = (section) => {
     setPrintSections((current) => ({ ...current, [section]: !current[section] }))
+    setSaveStatus('')
   }
   const saveReportDraft = async () => {
     setSaveStatus('saving')
-    await onSaveReport({
-      tutorialReportComment: tutorComment,
-      tutorialReportSections: printSections,
-      tutorialReportUpdatedAt: new Date().toISOString(),
-    })
-    setSaveStatus('saved')
+    try {
+      await onSaveReport({
+        tutorialReportComment: tutorComment,
+        tutorialReportSections: printSections,
+        tutorialReportUpdatedAt: new Date().toISOString(),
+      })
+      setSaveStatus('saved')
+      return true
+    } catch {
+      setSaveStatus('error')
+      return false
+    }
   }
   const generatePdf = async () => {
-    if (selectedPrintSections === 0) return
-    await saveReportDraft()
+    if (selectedPrintSections === 0 || !(await saveReportDraft())) return
     setActiveReportStep('preview')
     window.setTimeout(printTutorialProfile, 80)
   }
@@ -4074,21 +3846,21 @@ function TutorialStudentProfileModal({
             </button>
           </div>
           <div className="tutorial-report-workflow-actions">
-            <span className={saveStatus === 'saved' ? 'saved' : ''}>
-              {saveStatus === 'saving' ? 'Desant…' : saveStatus === 'saved' ? 'Esborrany desat' : 'En preparació'}
+            <span role="status" className={saveStatus === 'saved' ? 'saved' : ''}>
+              {saveStatus === 'saving' ? 'Desant…' : saveStatus === 'saved' ? 'Esborrany desat' : saveStatus === 'error' ? 'No s’ha pogut desar. Torna-ho a provar.' : 'En preparació'}
             </span>
-            <button className="secondary-action compact" onClick={saveReportDraft} type="button">
+            <button className="secondary-action compact" disabled={saveStatus === 'saving'} onClick={saveReportDraft} type="button">
               <Save size={16} />
               Desar
             </button>
             <button
               className="primary-action compact"
-              disabled={selectedPrintSections === 0}
+              disabled={selectedPrintSections === 0 || saveStatus === 'saving'}
               onClick={generatePdf}
               type="button"
             >
               <FileDown size={16} />
-              Generar PDF
+              Desar i imprimir
             </button>
           </div>
         </div>
@@ -4332,145 +4104,6 @@ function TutorialStudentProfileModal({
   )
 }
 
-function TutorialRecordStudentModal({ onClose, onDelete, onUpdate, row }) {
-  if (!row) return null
-
-  const registryRecords = row.records.filter(isTutorialRegistryRecord)
-  const importantRecords = registryRecords.filter((record) => record.isImportant && record.followUpStatus !== 'done')
-  const pendingRecords = registryRecords.filter(
-    (record) => record.followUpDate && record.followUpStatus !== 'done',
-  )
-
-  return (
-    <Modal onClose={onClose} size="lg" title={`Registre tutorial: ${row.student.name}`}>
-      <div className="tutorial-record-modal">
-        <section className="tutorial-registry-modal-summary">
-          <article>
-            <span>Informacions</span>
-            <strong>{registryRecords.length}</strong>
-          </article>
-          <article className={importantRecords.length > 0 ? 'important' : ''}>
-            <span>Importants</span>
-            <strong>{importantRecords.length}</strong>
-          </article>
-          <article className={pendingRecords.length > 0 ? 'pending' : ''}>
-            <span>Seguiments pendents</span>
-            <strong>{pendingRecords.length}</strong>
-          </article>
-        </section>
-
-        {importantRecords.length > 0 && (
-          <section className="tutorial-important-records">
-            <h3>A tenir en compte</h3>
-            {importantRecords.map((record) => (
-              <article key={record.id}>
-                <strong>{getRecordTypeMeta(record.type).label}</strong>
-                {record.studentInterview ? <StudentInterviewAnswers interview={record.studentInterview} /> : <p>{record.note}</p>}
-              </article>
-            ))}
-          </section>
-        )}
-
-        {registryRecords.length === 0 ? (
-          <div className="empty-state compact">Aquest alumne encara no té informacions al registre tutorial.</div>
-        ) : (
-          <div className="tutorial-record-history">
-            {registryRecords
-              .slice()
-              .sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')))
-              .map((record) => {
-                const typeMeta = getRecordTypeMeta(record.type)
-                const channel = FAMILY_CONTACT_CHANNELS.find((item) => item.id === record.contactChannel)?.label
-                const outcome = FAMILY_CONTACT_OUTCOMES.find((item) => item.id === record.contactOutcome)?.label
-                return (
-                  <article className={`tutorial-record-entry ${typeMeta.tone}`} data-search-record={record.id} key={record.id}>
-                    <div>
-                      <strong>{typeMeta.label}</strong>
-                      <span>
-                        {formatShortDate(record.date)}
-                        {channel ? ` · ${channel}` : ''}
-                        {record.contactPerson ? ` · ${record.contactPerson}` : ''}
-                        {outcome ? ` · ${outcome}` : ''}
-                      </span>
-                      {record.studentInterview ? <StudentInterviewAnswers interview={record.studentInterview} /> : <p>{record.note || 'Sense comentari afegit.'}</p>}
-                      {record.followUpDate && (
-                        <span className={`tutorial-follow-up ${record.followUpStatus === 'done' ? 'done' : ''}`}>
-                          {record.followUpStatus === 'done' ? 'Seguiment completat' : `Seguiment: ${formatShortDate(record.followUpDate)}`}
-                        </span>
-                      )}
-                      {record.authorName && <small>Registrat per {record.authorName}</small>}
-                    </div>
-                    <div className="tutorial-record-entry-actions">
-                      <button
-                        className={`icon-button subtle ${record.isImportant ? 'active' : ''}`}
-                        onClick={() => onUpdate(record.id, { isImportant: !record.isImportant })}
-                        title={record.isImportant ? 'Deixar de destacar' : 'Destacar com a informació important'}
-                        type="button"
-                      >
-                        <Star size={16} />
-                      </button>
-                      {record.followUpDate && (
-                        <button
-                          className={`icon-button subtle ${record.followUpStatus === 'done' ? 'active' : ''}`}
-                          onClick={() =>
-                            onUpdate(record.id, {
-                              followUpStatus: record.followUpStatus === 'done' ? 'pending' : 'done',
-                            })
-                          }
-                          title={record.followUpStatus === 'done' ? 'Reobrir seguiment' : 'Marcar seguiment com a completat'}
-                          type="button"
-                        >
-                          <CheckCircle2 size={16} />
-                        </button>
-                      )}
-                      <button
-                        className="icon-button danger subtle"
-                        onClick={() => onDelete(record.id)}
-                        title="Eliminar registre"
-                        type="button"
-                      >
-                        <Trash2 size={16} />
-                      </button>
-                    </div>
-                  </article>
-                )
-              })}
-          </div>
-        )}
-
-        {row.records.some((record) => !isTutorialRegistryRecord(record)) && (
-          <details className="tutorial-disciplinary-details">
-            <summary>Incidències i altres registres ({row.records.length - registryRecords.length})</summary>
-            <div className="tutorial-record-history">
-              {row.records
-                .filter((record) => !isTutorialRegistryRecord(record))
-                .slice()
-                .sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')))
-                .map((record) => (
-                  <article className={`tutorial-record-entry ${getRecordTypeMeta(record.type).tone}`} key={record.id}>
-                    <div>
-                      <strong>{getRecordTypeMeta(record.type).label}</strong>
-                      <span>{formatShortDate(record.date)}</span>
-                      <p>{record.note || 'Sense comentari afegit.'}</p>
-                    </div>
-                    <button
-                      className="icon-button danger subtle"
-                      onClick={() => onDelete(record.id)}
-                      title="Eliminar registre"
-                      type="button"
-                    >
-                      <Trash2 size={16} />
-                    </button>
-                  </article>
-                ))}
-            </div>
-          </details>
-        )}
-      </div>
-    </Modal>
-  )
-}
-
 function DoipRecordEntry({ record, onAddComment, onDelete }) {
   const [commentDraft, setCommentDraft] = useState('')
   const [isSaving, setIsSaving] = useState(false)
@@ -4550,10 +4183,11 @@ export function TutoringView({ halfGroupDraftSession }) {
   const activePanel = useAvaluaproStore((state) => state.ui.activeTutoringPanel || 'home')
   const setActivePanel = useAvaluaproStore((state) => state.setActiveTutoringPanel)
   const [areaFilter, setAreaFilter] = useState('all')
+  const gradeGridRef = useRef(null)
   const [diagnosisAreaFilter, setDiagnosisAreaFilter] = useState('all')
   const [diagnosisSubjectFilter, setDiagnosisSubjectFilter] = useState('all')
   const [showBulkImport, setShowBulkImport] = useState(false)
-  const [profileFilter, setProfileFilter] = useState('priority')
+  const [profileFilter, setProfileFilter] = useState('all')
   const [profileSearch, setProfileSearch] = useState('')
   const [profileAreaFilter, setProfileAreaFilter] = useState('all')
   const [profileSubjectFilter, setProfileSubjectFilter] = useState('all')
@@ -4575,22 +4209,11 @@ export function TutoringView({ halfGroupDraftSession }) {
   const [exemptionForm, setExemptionForm] = useState({ studentId: '', subjects: [] })
   const [exemptionSaveState, setExemptionSaveState] = useState({ busy: false, error: '' })
   const [modifiedCompetencyForm, setModifiedCompetencyForm] = useState({ studentId: '', subject: '' })
-  const [recordForm, setRecordForm] = useState({
-    agendaKind: 'work',
-    contactChannel: 'phone',
-    contactOutcome: 'contacted',
-    contactPerson: '',
-    followUpDate: '',
-    familyInterview: createFamilyInterviewDraft(),
-    familyInterviewEnabled: false,
-    studentInterviewEnabled: false,
-    studentInterviewQuestions: createStudentInterviewDraft(),
-    isImportant: false,
-    studentId: '',
-    type: 'family-contact',
-    date: getTodayDateInput(),
-    note: '',
-  })
+  const [trackingView, setTrackingView] = useState('group')
+  const [trackingSupport, setTrackingSupport] = useState('')
+  const [trackingHistoryFilter, setTrackingHistoryFilter] = useState('')
+  const [focusedTrackingRecordId, setFocusedTrackingRecordId] = useState('')
+  const [trackingAnnotation, setTrackingAnnotation] = useState(null)
   const [relationForm, setRelationForm] = useState({
     sourceStudentId: '',
     targetStudentId: '',
@@ -4603,18 +4226,21 @@ export function TutoringView({ halfGroupDraftSession }) {
   const [selectedRelationStudentId, setSelectedRelationStudentId] = useState('')
   const [quickRelationDetail, setQuickRelationDetail] = useState(null)
   const [activeRelationshipTool, setActiveRelationshipTool] = useState('')
-  const organizationTool = activePanel === 'relationships' && ['half-groups', 'cooperative', 'seating'].includes(activeRelationshipTool)
+  const organizationTool = activePanel === 'relationships' && Boolean(activeRelationshipTool)
   const tutorialRootRef = useRef(null)
   const homeFocusToolRef = useRef('')
   useEffect(() => {
-    if (organizationTool) {
-      const title = tutorialRootRef.current?.querySelector('.relationship-tool-panel.active .tutoring-tool-title h2')
-      title?.focus({ preventScroll: true })
-      title?.closest('.relationship-tool-panel')?.scrollIntoView({ block: 'start' })
-    } else if (activePanel === 'home' && homeFocusToolRef.current) {
-      const launcher = tutorialRootRef.current?.querySelector(`[data-organize-tool="${homeFocusToolRef.current}"]`)
+    if (activePanel !== 'home') {
+      const root = tutorialRootRef.current
+      if (document.querySelector('[aria-modal="true"]') || useAvaluaproStore.getState().searchNavigation) return
+      const header = organizationTool
+        ? root?.querySelector('.relationship-tool-panel.active .tutoring-tool-header')
+        : root?.querySelector('.tutoring-tool-header')
+      header?.querySelector('h2')?.focus({ preventScroll: true })
+      header?.scrollIntoView({ block: 'start' })
+    } else if (homeFocusToolRef.current) {
+      tutorialRootRef.current?.querySelector(homeFocusToolRef.current)?.focus()
       homeFocusToolRef.current = ''
-      launcher?.focus()
     }
   }, [activePanel, activeRelationshipTool, organizationTool])
   const [selectedSociometricStatKey, setSelectedSociometricStatKey] = useState('')
@@ -4743,6 +4369,7 @@ export function TutoringView({ halfGroupDraftSession }) {
   const [semesterReportsOpen, setSemesterReportsOpen] = useState(false)
   const tutorialSemesterReports = useAvaluaproStore(state => state.tutorialSemesterReports)
   const saveTutorialSemesterReports = useAvaluaproStore(state => state.saveTutorialSemesterReports)
+  const absenceRecords = useAvaluaproStore(state => state.absenceRecords)
   const tutorialRecords = useAvaluaproStore((state) => state.tutorialRecords)
   const tutorialMarks = useAvaluaproStore((state) => state.tutorialMarks)
   const studentAntecedents = useAvaluaproStore((state) => state.studentAntecedents)
@@ -5290,6 +4917,14 @@ export function TutoringView({ halfGroupDraftSession }) {
     () => summarizeTutorialRecords({ students: classStudents, records: classTutorialRecords }),
     [classStudents, classTutorialRecords],
   )
+  const trackingRows = useMemo(() => {
+    const scope = (absenceRecords || []).filter(record => !record.classId || record.classId === linkedClassId || record.classId === activeClassId)
+    return tutorialRecordSummary.studentRows.map(row => ({
+      ...row,
+      absenceRecords: getStudentAbsenceRecords(scope, row.student.id),
+      absenceHours: getStudentAbsenceHours(scope, row.student.id),
+    }))
+  }, [absenceRecords, activeClassId, linkedClassId, tutorialRecordSummary.studentRows])
   const tutorialRelationSummary = useMemo(
     () => summarizeTutorialRelations({ students: classStudents, relations: classTutorialRelations }),
     [classStudents, classTutorialRelations],
@@ -5453,7 +5088,10 @@ export function TutoringView({ halfGroupDraftSession }) {
   const selectedTutorialProfile = tutorialSummary.studentProfiles.find(
     (profile) => profile.student.id === selectedTutorialProfileId,
   )
-  const selectedTutorialRecordRow = tutorialRecordSummary.studentRows.find(
+  const visibleTrackingHistory = trackingHistoryFilter
+    ? tutorialRecordSummary.historyRecords.filter(record => record.type === trackingHistoryFilter)
+    : tutorialRecordSummary.historyRecords
+  const selectedTutorialRecordRow = trackingRows.find(
     (row) => row.student.id === selectedTutorialRecordStudentId,
   )
   const doipSearchValue = doipSearch.classId === activeClassId ? doipSearch.value : ''
@@ -5518,7 +5156,7 @@ export function TutoringView({ halfGroupDraftSession }) {
           (row.positiveReceived >= 2 && row.avoidReceived > 0 && row.category !== 'Rebutjat'),
       )
       .sort((a, b) => b.avoidReceived - a.avoidReceived || b.positiveReceived - a.positiveReceived)
-    const hasData = classTutorialRelations.length > 0
+    const hasData = sociometricMetrics.hasSocialEvidence
     const healthScore = Math.round(
       sociometricMetrics.inclusion * 0.35 +
         sociometricMetrics.positivity * 0.25 +
@@ -5569,10 +5207,10 @@ export function TutoringView({ halfGroupDraftSession }) {
       rejectedRows,
       riskLeaderRows,
     }
-  }, [classTutorialRelations.length, sociometricMetrics])
+  }, [sociometricMetrics])
   const sociometricCompleteReport = useMemo(() => {
     const rows = sociometricMetrics.rows || []
-    const hasData = classTutorialRelations.length > 0
+    const hasData = sociometricMetrics.hasSocialEvidence
     const rejectedRows = rows
       .filter((row) => row.category === 'Rebutjat')
       .sort((a, b) => b.avoidReceived - a.avoidReceived || a.student.name.localeCompare(b.student.name, 'ca'))
@@ -5625,7 +5263,7 @@ export function TutoringView({ halfGroupDraftSession }) {
         text: riskLeaderRows.slice(0, 3).map((row) => row.student.name).join(', '),
       })
     }
-    if (sociometricMetrics.workRelationCount === 0) {
+    if (sociometricMetrics.workRelationCount === 0 && hasData) {
       alertItems.push({
         tone: 'neutral',
         title: 'Mapa de treball pendent',
@@ -5682,7 +5320,7 @@ export function TutoringView({ halfGroupDraftSession }) {
       workReading,
       workRows,
     }
-  }, [classTutorialRelations.length, sociometricMetrics, tutorialRelationSummary.studentRows])
+  }, [sociometricMetrics, tutorialRelationSummary.studentRows])
   const sociometricIndividualReports = useMemo(() => {
     return buildSociometricStudentReports({
       categoryMetaByName: SOCIOMETRIC_CATEGORY_META,
@@ -5978,7 +5616,7 @@ export function TutoringView({ halfGroupDraftSession }) {
       prioritizeHalfGroups,
       strategy: cooperativeStrategy,
     })
-    const scoreDelta = nextAnalysis.score - cooperativeGroupSetAnalysis.score
+    const scoreDelta = nextAnalysis.score === null || cooperativeGroupSetAnalysis.score === null ? null : nextAnalysis.score - cooperativeGroupSetAnalysis.score
     const nextSourceGroup = nextGroups.find((group) => group.id === sourceGroup.id)
     const nextTargetGroup = nextGroups.find((group) => group.id === targetGroup.id)
 
@@ -6188,6 +5826,12 @@ export function TutoringView({ halfGroupDraftSession }) {
     const recordRow = tutorialRecordRowsByStudent.get(profile.student.id)
     const priority = getTutorialProfilePriority(profile, recordRow)
     return {
+      priorityReason: [
+        profile.notDevelopedCount > 0 ? `${profile.notDevelopedCount} de ${profile.evaluatedCount} resultats D o NA` :
+          profile.averageScore > 0 && profile.averageScore <= 2 ? `Mitjana ${formatAverageGrade(profile.averageScore)}` : '',
+        recordRow?.total > 0 ? `${recordRow.total} ${recordRow.total === 1 ? 'registre' : 'registres'} de seguiment` : '',
+        profile.antecedentProfileMeta?.priorityBoost > 0 ? profile.antecedentProfileMeta.label : '',
+      ].filter(Boolean).join(' · '),
       academicSourceLabel: profile.academicSourceLabel,
       notDevelopedCount: profile.notDevelopedCount,
       priority,
@@ -6201,47 +5845,14 @@ export function TutoringView({ halfGroupDraftSession }) {
       trackingCount: recordRow?.total || 0,
     }
   })
-  const selectedRecordType = getRecordTypeMeta(recordForm.type)
-  const familyInterviewActive = recordForm.type === 'family-contact' && recordForm.familyInterviewEnabled
-  const studentInterviewActive = recordForm.type === 'student-interview' && recordForm.studentInterviewEnabled
-  const preparedStudentInterview = studentInterviewActive
-    ? prepareStudentInterview(recordForm.studentInterviewQuestions, recordForm.note)
-    : null
-  const preparedRecordNote = familyInterviewActive
-    ? buildFamilyInterviewNote(recordForm.familyInterview)
-    : preparedStudentInterview?.note || recordForm.note
+  function openTrackingStudent(studentId, recordId = '') {
+    setFocusedTrackingRecordId(recordId)
+    setSelectedTutorialRecordStudentId(studentId)
+  }
 
-  const handleSubmitTutorialRecord = async (event) => {
-    event.preventDefault()
-    const studentId = recordForm.studentId || classStudents[0]?.id
-    if (!studentId) return
-
-    await addTutorialRecord({
-      classId: activeClassId,
-      studentId,
-      type: recordForm.type,
-      date: recordForm.date,
-      note: preparedRecordNote,
-      studentInterview: preparedStudentInterview?.studentInterview,
-      agendaKind: recordForm.agendaKind,
-      contactChannel: recordForm.contactChannel,
-      contactOutcome: recordForm.contactOutcome,
-      contactPerson: recordForm.contactPerson,
-      followUpDate: recordForm.followUpDate,
-      isImportant: recordForm.isImportant,
-    })
-    setRecordForm((current) => ({
-      ...current,
-      studentId,
-      date: getTodayDateInput(),
-      contactPerson: '',
-      familyInterview: createFamilyInterviewDraft(),
-      studentInterviewEnabled: false,
-      studentInterviewQuestions: createStudentInterviewDraft(),
-      followUpDate: '',
-      isImportant: false,
-      note: '',
-    }))
+  function openTrackingAnnotation(studentId = '') {
+    setSelectedTutorialRecordStudentId('')
+    setTrackingAnnotation({ classId: activeClassId, studentId })
   }
 
   const handleSubmitTutorialRelation = async (event) => {
@@ -7246,7 +6857,7 @@ export function TutoringView({ halfGroupDraftSession }) {
         name: cooperativeGroupSetName || fallbackName,
         observation: cooperativeGroupSetObservation,
         prioritizeHalfGroups,
-        qualitySnapshot: {
+        qualitySnapshot: cooperativeGroupSetAnalysis.score === null ? null : {
           criticalGroupCount: cooperativeGroupSetAnalysis.criticalGroupCount,
           incompatibilityCount: cooperativeGroupSetAnalysis.incompatibilityCount,
           label: cooperativeGroupSetAnalysis.quality.label,
@@ -7350,7 +6961,7 @@ export function TutoringView({ halfGroupDraftSession }) {
         : buildTeacherCooperativeGroupText(visibleCooperativeGroups, {
             observation: cooperativeGroupSetObservation || selectedCooperativeGroupSet?.observation,
             qualityLabel: cooperativeGroupSetAnalysis.quality.label,
-            score: cooperativeGroupSetAnalysis.score,
+            score: cooperativeGroupSetAnalysis.score ?? undefined,
             strategyLabel: cooperativeGroupSetAnalysis.methodology.strategyLabel,
             title,
           })
@@ -7653,7 +7264,9 @@ export function TutoringView({ halfGroupDraftSession }) {
   }
 
   function returnToTutoringHome() {
-    homeFocusToolRef.current = activeRelationshipTool
+    homeFocusToolRef.current = activePanel === 'relationships' && ['half-groups', 'cooperative', 'seating'].includes(activeRelationshipTool)
+      ? `[data-organize-tool="${activeRelationshipTool}"]`
+      : `[data-tutoring-section="${activePanel}"]`
     setActiveRelationshipTool('')
     setActivePanel('home')
   }
@@ -7678,7 +7291,17 @@ export function TutoringView({ halfGroupDraftSession }) {
     setSelectedTutorialProfileId('')
     setSelectedModifiedStudentId('')
     setSelectedExemptionStudentId('')
+    setTrackingAnnotation(null)
     if (target.previewOnly) return
+    if (target.panel === 'tracking') {
+      const support = target.action === 'doip' || target.anchor === 'tutoring-doip-card' ? 'doip'
+        : target.action === 'modified' || target.anchor === 'tutoring-modified-card' ? 'modified'
+        : target.action === 'exemptions' || target.anchor === 'tutoring-exemptions-card' ? 'exemptions'
+        : target.anchor === 'tutoring-intelligences-card' ? 'intelligences' : ''
+      setTrackingSupport(support)
+      setTrackingView(support ? 'supports' : target.anchor === 'tutorial-history' ? 'history' : 'group')
+      setTrackingHistoryFilter('')
+    }
     if (['half-groups', 'cooperative', 'seating'].includes(target.tool)) openOrganizationTool(target.tool)
     else if (target.panel === 'relationships') setActiveRelationshipTool(target.tool || '')
     if (target.studentId) {
@@ -7690,9 +7313,15 @@ export function TutoringView({ halfGroupDraftSession }) {
         setDoipError('')
         setSelectedDoipStudentId(target.studentId)
       }
-      if (target.action === 'registry') setSelectedTutorialRecordStudentId(target.studentId)
-      if (target.action === 'modified') setSelectedModifiedStudentId(target.studentId)
-      if (target.action === 'exemptions') setSelectedExemptionStudentId(target.studentId)
+      if (target.action === 'registry') openTrackingStudent(target.studentId, target.recordId)
+      if (target.action === 'modified') {
+        if (modifiedCompetencyRows.some(row => row.student.id === target.studentId)) setSelectedModifiedStudentId(target.studentId)
+        else openModifiedCompetencyConfig(target.studentId)
+      }
+      if (target.action === 'exemptions') {
+        if (exemptionRows.some(row => row.student.id === target.studentId)) setSelectedExemptionStudentId(target.studentId)
+        else openExemptionConfig(target.studentId)
+      }
       if (target.action === 'report') {
         setProfileFilter('all')
         setProfileSearch('')
@@ -7700,204 +7329,108 @@ export function TutoringView({ halfGroupDraftSession }) {
       }
     }
     if (target.action === 'new-annotation') {
-      setRecordForm(current => ({ ...current, type: 'family-contact', studentId: target.studentId || '' }))
+      openTrackingAnnotation(target.studentId)
     }
   })
 
   return (
     <section ref={tutorialRootRef} className={`tutoring-view${organizationTool ? ' organizing-class' : ''}`} data-tour="tutoring-view">
-      <header className="tutoring-hero" data-tour="tutoring-hero">
-        <div>
-          <span className="section-kicker">
-            <GraduationCap size={17} />
-            Mode tutoria
-          </span>
-          <div className="contextual-section-title">
-            <h1>{activeClass?.name || 'Tutoria'}</h1>
-            <ContextualHelp title="Mode tutoria">Visió global del grup que connecta aprenentatge, seguiment, relacions i informació tutorial de cada alumne.</ContextualHelp>
-          </div>
-        </div>
-        <aside className="tutoring-hero-share-panel">
-          <div className="tutoring-hero-linked-count">
-            <div className="tutoring-hero-count-summary">
-              <strong>{classStudents.length}</strong>
-              <div>
-                <span>alumnes vinculats</span>
-                <small>Dades compartides amb {linkedClass?.name || 'la classe activa'}</small>
-              </div>
+      {activePanel === 'home' && (
+        <>
+          <header className="tutoring-hero" data-tour="tutoring-hero">
+            <div>
+              <span className="section-kicker"><GraduationCap size={17} /> Tutoria</span>
+              <h1>{activeClass?.name || 'Tutoria'}</h1>
             </div>
-            {activeClass?.sharedTutoringSpaceId && (
-              <div className="tutoring-hero-shared-members">
-                <span>Cotutoria compartida amb</span>
-                <b>
-                  {getSharedTutoringCotutorLabel(
-                    activeClass.sharedTutoringMemberEmails,
-                    cloud.user?.email,
-                    activeSharedTutoringSpace,
-                  )}
-                </b>
-              </div>
-            )}
-          </div>
-          {activeClass?.sharedTutoringSpaceId && (
-            <div className={`tutoring-sync-state ${tutoringSyncState.tone}`} aria-live="polite">
-              {tutoringSyncState.tone === 'loading' ? (
-                <Loader2 className="spin" size={17} />
-              ) : tutoringSyncState.tone === 'synced' ? (
-                <CheckCircle2 size={17} />
-              ) : (
-                <AlertTriangle size={17} />
-              )}
-              <div>
-                <strong>{tutoringSyncState.label}</strong>
-                <small>{tutoringSyncState.detail}</small>
-              </div>
+            <div className="tutoring-home-context">
+              <strong>{classStudents.length} alumnes</strong>
+              {linkedClassId !== activeClassId && linkedClass?.name && <span>Classe vinculada · {linkedClass.name}</span>}
             </div>
-          )}
-          {activePanel === 'coordination' && <div className="tutoring-hero-share-controls">
-            <EducandEmailInput
-              label="Cotutor"
-              onChange={setShareTutoringEmail}
-              placeholder="nom"
-              value={shareTutoringEmail}
-            />
-            <button
-              className="secondary-action compact"
-              disabled={shareTutoringBusy === 'share' || !cloud.user?.email}
-              onClick={handleShareTutoringFromHeader}
-              title={cloud.user?.email ? 'Compartir aquesta tutoria' : 'Inicia sessió per compartir la tutoria'}
-              type="button"
-            >
-              <Share2 size={15} />
-              Afegir cotutor
-            </button>
-            {activeClass?.sharedTutoringSpaceId && (
-              <button
-                className="secondary-action compact tutoring-sync-button"
-                disabled={shareTutoringBusy === 'sync' || autoTutoringRefreshBusy}
-                onClick={handleSyncTutoringFromHeader}
-                title="La sincronització és automàtica. Utilitza aquest botó només per forçar una comprovació immediata."
-                type="button"
-              >
-                <RefreshCw size={15} />
-                {hasRemoteTutoringChanges ? 'Incorporar ara' : 'Comprovar ara'}
-              </button>
-            )}
-          </div>}
-          {(shareTutoringMessage || cloud.sharedTutoringError) && (
-            <small
-              className={`tutoring-hero-share-message ${
-                cloud.sharedTutoringError && !shareTutoringMessage ? 'error' : ''
-              }`}
-            >
-              {shareTutoringMessage || cloud.sharedTutoringError}
-            </small>
-          )}
-        </aside>
-      </header>
-
-      {activePanel === 'home' && <GroupToolsMenu onOpen={openOrganizationTool} />}
-
-      <div className="tutoring-panel-tabs" aria-label="Vistes de tutoria" data-tour="tutoring-panel-tabs">
-        <ContextualTab
-          className={`coordination-tab ${activePanel === 'coordination' ? 'active' : ''}`}
-          help={TUTORING_PANEL_HELP.coordination}
-          helpTitle="Coordinació"
-          onClick={() => setActivePanel('coordination')}
-          type="button"
-        >
-          <MessageCircle size={17} />
-          Coordinació
-          {coordinationUnreadCount > 0 && <span className="tutoring-panel-badge">{coordinationUnreadCount}</span>}
-        </ContextualTab>
-        <ContextualTab
-          className={activePanel === 'evaluation' ? 'active' : ''}
-          help={TUTORING_PANEL_HELP.evaluation}
-          helpTitle="Avaluació tutorial"
-          onClick={() => setActivePanel('evaluation')}
-          type="button"
-        >
-          <BookOpenCheck size={17} />
-          Avaluació tutorial
-        </ContextualTab>
-        <ContextualTab
-          className={activePanel === 'tracking' ? 'active' : ''}
-          help={TUTORING_PANEL_HELP.tracking}
-          helpTitle="Seguiment tutorial"
-          onClick={() => setActivePanel('tracking')}
-          type="button"
-        >
-          <ClipboardList size={17} />
-          Seguiment tutorial
-        </ContextualTab>
-        <ContextualTab
-          className={activePanel === 'relationships' ? 'active' : ''}
-          help={TUTORING_PANEL_HELP.relationships}
-          helpTitle="Relacions i grups"
-          onClick={() => {
+          </header>
+          <GroupToolsMenu onOpen={openOrganizationTool} />
+          <TutoringSectionMenu unread={coordinationUnreadCount} onOpen={section => {
+            if (section === 'tracking') {
+              setTrackingView('group')
+              setTrackingSupport('')
+              setTrackingHistoryFilter('')
+              setTrackingAnnotation(null)
+              setSelectedTutorialRecordStudentId('')
+            }
             setActiveRelationshipTool('')
-            setActivePanel('relationships')
-          }}
-          type="button"
-        >
-          <Network size={17} />
-          Relacions i grups
-        </ContextualTab>
-        <ContextualTab
-          className={activePanel === 'student-data' ? 'active' : ''}
-          help={TUTORING_PANEL_HELP['student-data']}
-          helpTitle="Dades de l’alumnat"
-          onClick={() => setActivePanel('student-data')}
-          type="button"
-        >
-          <UsersRound size={17} />
-          Dades de l’alumnat
-        </ContextualTab>
-        <ContextualTab
-          className={activePanel === 'profile' ? 'active' : ''}
-          help={TUTORING_PANEL_HELP.profile}
-          helpTitle="Informes tutorials"
-          onClick={() => setActivePanel('profile')}
-          type="button"
-        >
-          <UsersRound size={17} />
-          Informes tutorials
-        </ContextualTab>
-        <ContextualTab
-          className={activePanel === 'tutorial-planning' ? 'active' : ''}
-          help={TUTORING_PANEL_HELP['tutorial-planning']}
-          helpTitle="Classe de tutoria"
-          onClick={() => setActivePanel('tutorial-planning')}
-          type="button"
-        >
-          <BookOpenText size={17} />
-          Classe de tutoria
-        </ContextualTab>
-      </div>
+            setActivePanel(section)
+          }} />
+        </>
+      )}
+
+      {activeClass?.sharedTutoringSpaceId && ['error', 'attention', 'pending'].includes(tutoringSyncState.tone) && (
+        <div className="tutoring-sync-notice" role="status">
+          <AlertTriangle size={16} aria-hidden="true" /><strong>{tutoringSyncState.label}</strong>
+          <span>{tutoringSyncState.detail}</span>
+          {activePanel !== 'coordination' && <button className="tutoring-inline-action" type="button" onClick={() => setActivePanel('coordination')}>Obrir Coordinació</button>}
+        </div>
+      )}
+
+      {['coordination', 'student-data', 'profile', 'tutorial-planning', 'relationships'].includes(activePanel) && !organizationTool && (
+        <TutoringSectionHeader sectionId={activePanel} classLabel={activeClass?.name} onBack={returnToTutoringHome} />
+      )}
 
       {activePanel === 'coordination' && (
-        <TutoringCoordinationPanel activeClass={activeClass} students={classStudents} />
+        <>
+          <details className="tutoring-sharing" key={activeClass?.sharedTutoringSpaceId || 'new'} open={activeClass?.sharedTutoringSpaceId ? undefined : true}>
+            <summary>{activeClass?.sharedTutoringSpaceId ? 'Gestionar la cotutoria' : 'Convidar un cotutor'}</summary>
+            {activeClass?.sharedTutoringSpaceId && <>
+              <p>Cotutor · {getSharedTutoringCotutorLabel(activeClass.sharedTutoringMemberEmails, cloud.user?.email, activeSharedTutoringSpace)}</p>
+              {['synced', 'loading'].includes(tutoringSyncState.tone) && <p role="status">{tutoringSyncState.label}</p>}
+            </>}
+            <div className="tutoring-hero-share-controls">
+              <EducandEmailInput
+                label="Cotutor"
+                onChange={setShareTutoringEmail}
+                placeholder="nom"
+                value={shareTutoringEmail}
+              />
+              <button
+                className="secondary-action compact"
+                disabled={shareTutoringBusy === 'share' || !cloud.user?.email}
+                onClick={handleShareTutoringFromHeader}
+                title={cloud.user?.email ? 'Compartir aquesta tutoria' : 'Inicia sessió per compartir la tutoria'}
+                type="button"
+              >
+                <Share2 size={15} />
+                Convidar cotutor
+              </button>
+              {activeClass?.sharedTutoringSpaceId && (
+                <button
+                  className="secondary-action compact tutoring-sync-button"
+                  disabled={shareTutoringBusy === 'sync' || autoTutoringRefreshBusy}
+                  onClick={handleSyncTutoringFromHeader}
+                  title="La sincronització és automàtica. Utilitza aquest botó només per forçar una comprovació immediata."
+                  type="button"
+                >
+                  <RefreshCw size={15} />
+                  {hasRemoteTutoringChanges ? 'Incorporar ara' : 'Comprovar ara'}
+                </button>
+              )}
+            </div>
+            {!cloud.user?.email && <small>Inicia sessió per poder enviar la invitació.</small>}
+          </details>
+          {(shareTutoringMessage || (!activeClass?.sharedTutoringSpaceId && cloud.sharedTutoringError)) && (
+            <p role="status">{shareTutoringMessage || cloud.sharedTutoringError}</p>
+          )}
+          <TutoringCoordinationPanel activeClass={activeClass} students={classStudents} />
+        </>
       )}
 
       {activePanel === 'evaluation' && (
-        <section className="tutorial-evaluation-panel" data-tour="tutoring-evaluation-panel">
-          <section className="tutorial-group-diagnosis" data-tour="tutoring-group-diagnosis">
-            <header>
-              <div>
-                <span className="section-kicker">
-                  <BarChart3 size={17} />
-                  Diagnòstic tutorial del grup
-                </span>
-                <div className="contextual-section-title">
-                  <h2>Visió de tutor</h2>
-                  <ContextualHelp title="Visió de tutor">Lectura global del grup que combina competències de totes les assignatures amb els registres tutorials.</ContextualHelp>
-                </div>
-              </div>
-              <button className="secondary-action compact" onClick={() => setActivePanel('profile')} type="button">
-                Veure informes
-              </button>
-            </header>
-
+        <TutorialEvaluationWorkspace
+          key={activeClassId}
+          classLabel={activeClass?.name}
+          onBack={returnToTutoringHome}
+          onReports={() => setActivePanel('profile')}
+          onOpenStudent={setSelectedTutorialProfileId}
+          summary={diagnosisGroupSummary}
+          filterLabel={diagnosisSubjectFilter !== 'all' ? diagnosisSubjectFilter : SUBJECT_AREAS.find((area) => area.id === diagnosisAreaFilter)?.name}
+          groupFilters={(
             <div className="tutorial-diagnosis-filter-bar">
               <label>
                 Filtrar àrea
@@ -7931,253 +7464,139 @@ export function TutoringView({ halfGroupDraftSession }) {
                 </select>
               </label>
             </div>
+          )}
+          renderDetails={() => (
+            <div className="tutorial-evaluation-detail-body">
+              {diagnosisSummary.evaluatedCount > 0 ? (
+                <>
+                  <p className="tutorial-statistics-line">
+                    {diagnosisSummary.riskProfiles.length} de {diagnosisGroupSummary.currentStudentCount + diagnosisGroupSummary.antecedentStudentCount} alumnes amb dades acadèmiques compleixen els criteris de dificultat per notes.
+                  </p>
+                  <div className="tutorial-stats-grid">
+                    <TutorialGroupGradeChart summary={diagnosisSummary} />
+                    <TutorialSubjectAverageChart subjects={diagnosisSummary.subjectSummaries} />
+                  </div>
+                  <div className="tutorial-insight-grid">
+                    <article className="tutoring-card compact">
+                      <div>
+                        <Layers3 size={22} />
+                        <h2>Àrees de dificultat</h2>
+                      </div>
+                      <div className="tutorial-insight-list">
+                        {diagnosisSummary.areaSummaries.slice(0, 4).map((area) => (
+                          <div className="tutorial-insight-row" key={area.id}>
+                            <strong>{area.name}</strong>
+                            <span>{formatPercent(area.notDevelopedPercent)} no assolides</span>
+                            <small>Mitjana {area.averageGrade}</small>
+                          </div>
+                        ))}
+                      </div>
+                    </article>
 
-            <div className="tutorial-group-diagnosis-grid">
-              <article>
-                <span>Competències no assolides</span>
-                <strong>{diagnosisSummary.evaluatedCount > 0 ? formatPercent(diagnosisSummary.notDevelopedPercent) : '-'}</strong>
-                <small>
-                  {diagnosisSummary.notDevelopedCount} de {diagnosisSummary.evaluatedCount} competències avaluades
-                </small>
-              </article>
-              <article>
-                <span>Cobertura tutorial</span>
-                <strong>{formatPercent(diagnosisGroupSummary.academicCoveragePercent)}</strong>
-                <small>{diagnosisGroupSummary.studentsWithData} alumnes amb dades acadèmiques o de seguiment</small>
-              </article>
-              <article>
-                <span>Àrea prioritària</span>
-                <strong>{diagnosisSummary.weakestArea?.name || '-'}</strong>
-                <small>
-                  {diagnosisSummary.weakestArea
-                    ? `${formatPercent(diagnosisSummary.weakestArea.notDevelopedPercent)} no assolides`
-                    : 'Encara no hi ha prou dades'}
-                </small>
-              </article>
-              <article className={diagnosisGroupSummary.priorityStudents.length > 0 ? 'risk' : 'ok'}>
-                <span>Alumnes prioritaris</span>
-                <strong>{diagnosisGroupSummary.priorityStudents.length}</strong>
-                <small>Rendiment baix, registres tutorials o acumulació combinada</small>
-              </article>
-            </div>
-
-            {diagnosisGroupSummary.priorityStudents.length > 0 ? (
-              <div className="tutorial-group-priority-list">
-                {diagnosisGroupSummary.priorityStudents.slice(0, 6).map((item) => (
-                  <button
-                    className="tutorial-group-priority-row"
-                    key={item.profile.student.id}
-                    onClick={() => setSelectedTutorialProfileId(item.profile.student.id)}
-                    type="button"
-                  >
-                    <div>
-                      <strong>{item.profile.student.name}</strong>
-                      <span>{item.reasons.slice(0, 3).join(' · ')}</span>
-                    </div>
-                    <em>{item.score}</em>
-                  </button>
-                ))}
-              </div>
-            ) : (
-              <div className="empty-state compact">
-                Quan hi hagi notes tutorials o registres de seguiment, aquí apareixeran els alumnes que cal mirar abans.
-              </div>
-            )}
-          </section>
-
-          <div className="tutorial-stats-grid">
-            <TutorialGroupGradeChart summary={diagnosisSummary} />
-            <TutorialSubjectAverageChart subjects={diagnosisSummary.subjectSummaries} />
-            <TutorialStatsCard
-              detail={`${diagnosisSummary.notDevelopedCount} de ${diagnosisSummary.evaluatedCount} competències avaluades`}
-              icon={TrendingDown}
-              label="Competències no assolides"
-              tone={diagnosisSummary.notDevelopedPercent >= 30 ? 'risk' : 'neutral'}
-              value={diagnosisSummary.evaluatedCount > 0 ? formatPercent(diagnosisSummary.notDevelopedPercent) : '-'}
-            />
-            <TutorialStatsCard
-              detail={
-                diagnosisSummary.weakestArea
-                  ? `${diagnosisSummary.weakestArea.notDeveloped} no assolides · mitjana ${diagnosisSummary.weakestArea.averageGrade}`
-                  : 'Encara no hi ha prou dades'
-              }
-              icon={BarChart3}
-              label="Àrea amb més dificultat"
-              tone="amber"
-              value={diagnosisSummary.weakestArea?.name || '-'}
-            />
-            <TutorialStatsCard
-              detail="Baix assoliment o acumulació de competències no assolides"
-              icon={AlertTriangle}
-              label="Alumnes a mirar"
-              onClick={() => setActivePanel('profile')}
-              tone={diagnosisSummary.riskProfiles.length > 0 ? 'risk' : 'ok'}
-              value={diagnosisSummary.riskProfiles.length}
-            />
-            <TutorialStatsCard
-              detail="Competències amb alguna nota tutorial registrada"
-              icon={Eye}
-              label="Cobertura de dades"
-              tone="blue"
-              value={diagnosisSummary.evaluatedCount}
-            />
-          </div>
-
-          {diagnosisSummary.evaluatedCount > 0 && (
-            <div className="tutorial-insight-grid">
-              <article className="tutoring-card compact">
-                <div>
-                  <Layers3 size={22} />
-                  <h2>Àrees de dificultat</h2>
-                </div>
-                <div className="tutorial-insight-list">
-                  {diagnosisSummary.areaSummaries.slice(0, 4).map((area) => (
-                    <div className="tutorial-insight-row" key={area.id}>
-                      <strong>{area.name}</strong>
-                      <span>{formatPercent(area.notDevelopedPercent)} no assolides</span>
-                      <small>Mitjana {area.averageGrade}</small>
-                    </div>
-                  ))}
-                </div>
-              </article>
-
-              <article className="tutoring-card compact">
-                <div>
-                  <BookOpenCheck size={22} />
-                  <h2>Assignatures a revisar</h2>
-                </div>
-                <div className="tutorial-insight-list">
-                  {diagnosisSummary.subjectSummaries.slice(0, 5).map((subject) => (
-                    <div className="tutorial-insight-row" key={subject.subject}>
-                      <strong>{subject.subject}</strong>
-                      <span>{formatPercent(subject.notDevelopedPercent)} no assolides</span>
-                      <small>{subject.areaName}</small>
-                    </div>
-                  ))}
-                </div>
-              </article>
+                    <article className="tutoring-card compact">
+                      <div>
+                        <BookOpenCheck size={22} />
+                        <h2>Assignatures a revisar</h2>
+                      </div>
+                      <div className="tutorial-insight-list">
+                        {diagnosisSummary.subjectSummaries.slice(0, 5).map((subject) => (
+                          <div className="tutorial-insight-row" key={subject.subject}>
+                            <strong>{subject.subject}</strong>
+                            <span>{formatPercent(subject.notDevelopedPercent)} no assolides</span>
+                            <small>{subject.areaName}</small>
+                          </div>
+                        ))}
+                      </div>
+                    </article>
+                  </div>
+                </>
+              ) : <p className="tutorial-evaluation-empty">Encara no hi ha resultats acadèmics per a aquesta selecció.</p>}
             </div>
           )}
-
-          <div className="tutorial-filter-bar">
-            <label>
-              Àrea
-              <select
-                onChange={(event) => {
-                  setAreaFilter(event.target.value)
-                  setSubjectFilter('auto')
-                }}
-                value={areaFilter}
-              >
-                <option value="all">Totes les àrees</option>
-                {SUBJECT_AREAS.filter((area) => area.id !== 'tutorial').map((area) => (
-                  <option key={area.id} value={area.id}>
-                    {area.name}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label>
-              Assignatura
-              <select onChange={(event) => setSubjectFilter(event.target.value)} value={subjectFilter}>
-                <option value="auto">Assignatura vinculada o primera disponible</option>
-                {subjectOptions.map((item) => (
-                  <option key={item.subject} value={item.subject}>
-                    {item.subject}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <button className="secondary-action tutorial-import-all-button" onClick={() => setShowBulkImport(true)} type="button">
-              <FileSpreadsheet size={17} />
-              Importar totes les matèries
-            </button>
-          </div>
-
-          <div className="tutorial-subject-overview">
-            {subjectOptions.map((item) => (
-              <SubjectCatalogCard
-                completion={subjectCompletion.get(item.subject)}
-                item={item}
-                key={item.subject}
-                onSelect={setSubjectFilter}
-              />
-            ))}
-          </div>
-
-          <article className="tutorial-mark-grid-card">
-            <header>
-              <span className="section-kicker">
-                <Layers3 size={17} />
-                {selectedSubjectArea?.name || 'Àrea'}
-              </span>
-              <div>
-                <div className="contextual-section-title">
-                  <h2>{selectedSubject || 'Assignatura'}</h2>
-                  <ContextualHelp title="Avaluació tutorial per assignatura">Posa o revisa la nota de cada competència. Si la tutoria està vinculada amb una assignatura que ja té notes a Avaluapro, les competències es carreguen automàticament.</ContextualHelp>
-                </div>
-                {isSelectedSubjectLinked && (
-                  <div className="tutorial-linked-note">
-                    <CheckCircle2 size={16} />
-                    <span>
-                      {linkedGradeCount > 0
-                        ? `${linkedGradeCount} notes es llegeixen automàticament de ${linkedClass?.name || 'la classe vinculada'}.`
-                        : `Aquesta assignatura està vinculada amb ${linkedClass?.name || 'la classe vinculada'}, però encara no hi ha notes carregades.`}
-                      {' '}Si edites una cel·la aquí, quedarà guardada com a nota tutorial pròpia.
-                    </span>
-                  </div>
-                )}
+          renderGrades={() => (
+            <section className="tutorial-evaluation-grades" aria-label="Graella de notes per assignatura">
+              <div className="tutorial-filter-bar">
+                <label>
+                  Àrea
+                  <select
+                    onChange={(event) => {
+                      setAreaFilter(event.target.value)
+                      setSubjectFilter('auto')
+                    }}
+                    value={areaFilter}
+                  >
+                    <option value="all">Totes les àrees</option>
+                    {SUBJECT_AREAS.filter((area) => area.id !== 'tutorial').map((area) => (
+                      <option key={area.id} value={area.id}>
+                        {area.name}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label>
+                  Assignatura
+                  <select onChange={(event) => setSubjectFilter(event.target.value)} value={subjectFilter}>
+                    <option value="auto">Assignatura vinculada o primera disponible</option>
+                    {subjectOptions.map((item) => (
+                      <option key={item.subject} value={item.subject}>
+                        {item.subject}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <button className="secondary-action tutorial-import-all-button" onClick={() => setShowBulkImport(true)} type="button">
+                  <FileSpreadsheet size={17} />
+                  Importar notes
+                </button>
               </div>
-            </header>
+              <article className="tutorial-mark-grid-card">
+                <header>
+                  <span className="section-kicker">
+                    <Layers3 size={17} />
+                    {selectedSubjectArea?.name || 'Àrea'}
+                  </span>
+                  <div>
+                    <div className="contextual-section-title">
+                      <h2 ref={gradeGridRef} tabIndex={-1}>{selectedSubject || 'Assignatura'}</h2>
+                      <ContextualHelp title="Avaluació tutorial per assignatura">Posa o revisa la nota de cada competència. Si la tutoria està vinculada amb una assignatura que ja té notes a Avaluapro, les competències es carreguen automàticament.</ContextualHelp>
+                    </div>
+                    {isSelectedSubjectLinked && (
+                      <div className="tutorial-linked-note">
+                        <CheckCircle2 size={16} />
+                        <span>
+                          {linkedGradeCount > 0
+                            ? `${linkedGradeCount} notes es llegeixen automàticament de ${linkedClass?.name || 'la classe vinculada'}.`
+                            : `Aquesta assignatura està vinculada amb ${linkedClass?.name || 'la classe vinculada'}, però encara no hi ha notes carregades.`}
+                          {' '}Si edites una cel·la aquí, quedarà guardada com a nota tutorial pròpia.
+                        </span>
+                      </div>
+                    )}
+                  </div>
+                </header>
 
-            {classStudents.length === 0 ? (
-              <div className="empty-state compact">Afegeix alumnes a la classe vinculada per començar a posar notes.</div>
-            ) : selectedCompetencies.length === 0 ? (
-              <div className="empty-state compact">Aquesta assignatura encara no té competències configurades.</div>
-            ) : (
-              <div className="tutorial-mark-table-wrap">
-                <table className="tutorial-mark-table">
-                  <thead>
-                    <tr>
-                      <th>Alumne</th>
-                      {selectedCompetencies.map((competency) => (
-                        <th key={competency.key}>
-                          <span>{selectedSubject}</span>
-                          <strong>{competency.name}</strong>
-                        </th>
-                      ))}
-                      <th>Resultat</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {classStudents.map((student) => {
-                      const rowValues = selectedCompetencies.map((competency) =>
-                        getTutorialCompetencyGrade({
-                          classId: activeClassId,
-                          competency,
-                          evaluationContext,
-                          student,
-                          studentId: student.id,
-                          subject: selectedSubject,
-                          tutorialMarks,
-                        }),
-                      )
-                      const finalGrade = calculateGrade(rowValues)
-
-                      return (
-                        <tr key={student.id}>
-                          <th>
-                            <button
-                              className="tutorial-student-link"
-                              onClick={() => setSelectedTutorialProfileId(student.id)}
-                              type="button"
-                            >
-                              <span>{student.name}</span>
-                              <small>{student.halfGroup || 'Sense mig grup'}</small>
-                            </button>
-                          </th>
-                          {selectedCompetencies.map((competency) => {
-                            const gradeSource = getTutorialCompetencyGradeSource({
+                {classStudents.length === 0 ? (
+                  <div className="empty-state compact">Afegeix alumnes a la classe vinculada per començar a posar notes.</div>
+                ) : selectedCompetencies.length === 0 ? (
+                  <div className="empty-state compact">Aquesta assignatura encara no té competències configurades.</div>
+                ) : (
+                  <div className="tutorial-mark-table-wrap">
+                    <table className="tutorial-mark-table">
+                      <thead>
+                        <tr>
+                          <th>Alumne</th>
+                          {selectedCompetencies.map((competency) => (
+                            <th key={competency.key}>
+                              <span>{selectedSubject}</span>
+                              <strong>{competency.name}</strong>
+                            </th>
+                          ))}
+                          <th>Resultat</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {classStudents.map((student) => {
+                          const rowValues = selectedCompetencies.map((competency) =>
+                            getTutorialCompetencyGrade({
                               classId: activeClassId,
                               competency,
                               evaluationContext,
@@ -8185,406 +7604,195 @@ export function TutoringView({ halfGroupDraftSession }) {
                               studentId: student.id,
                               subject: selectedSubject,
                               tutorialMarks,
-                            })
-                            const value = gradeSource.value
-                            return (
-                              <td key={`${student.id}_${competency.key}`}>
-                                <select
-                                  className={`${gradeTextClassName(value)} ${
-                                    gradeSource.source === 'linked' ? 'linked-grade-select' : ''
-                                  } ${gradeSource.source === 'modified' ? 'modified-grade-select' : ''} ${
-                                    gradeSource.source === 'exempt' ? 'exempt-grade-select' : ''
-                                  }`}
-                                  data-tutorial-grade-select="true"
-                                  disabled={gradeSource.source === 'modified' || gradeSource.source === 'exempt'}
-                                  onKeyDown={(event) => {
-                                    if (gradeSource.source === 'modified' || gradeSource.source === 'exempt') return
-                                    const key = event.key.toUpperCase()
-                                    const nextValue = key === 'N' ? 'NA' : key
-                                    if (['A', 'B', 'C', 'D', 'NA'].includes(nextValue)) {
-                                      event.preventDefault()
-                                      updateTutorialMark({
-                                        classId: activeClassId,
-                                        studentId: student.id,
-                                        subject: selectedSubject,
-                                        competencyKey: competency.key,
-                                        value: nextValue,
-                                      })
-                                      window.setTimeout(() => focusNextTutorialGradeSelect(event.currentTarget), 0)
-                                    }
-                                    if (event.key === 'Backspace' || event.key === 'Delete') {
-                                      event.preventDefault()
-                                      updateTutorialMark({
-                                        classId: activeClassId,
-                                        studentId: student.id,
-                                        subject: selectedSubject,
-                                        competencyKey: competency.key,
-                                        value: '',
-                                      })
-                                    }
-                                  }}
-                                  onChange={(event) =>
-                                    updateTutorialMark({
-                                      classId: activeClassId,
-                                      studentId: student.id,
-                                      subject: selectedSubject,
-                                      competencyKey: competency.key,
-                                      value: event.target.value,
-                                    })
-                                  }
-                                  title={
-                                    gradeSource.source === 'modified'
-                                      ? 'Competència modificada: compta com a D en el balanç estàndard.'
-                                      : gradeSource.source === 'exempt'
-                                        ? 'Matèria exempta per a aquest alumne.'
-                                        : gradeSource.source === 'linked'
-                                      ? `Nota llegida de ${linkedClass?.name || 'la classe vinculada'} (${gradeSource.utName || 'última mirada'}). Pots sobreescriure-la.`
-                                      : 'Nota tutorial pròpia'
-                                  }
-                                  value={value}
+                            }),
+                          )
+                          const finalGrade = calculateGrade(rowValues)
+
+                          return (
+                            <tr key={student.id}>
+                              <th>
+                                <button
+                                  className="tutorial-student-link"
+                                  onClick={() => setSelectedTutorialProfileId(student.id)}
+                                  type="button"
                                 >
-                                  {GRADE_OPTIONS.map((option) => (
-                                    <option key={option} value={option}>
-                                      {option || '-'}
-                                    </option>
-                                  ))}
-                                </select>
-                                {gradeSource.hasBalanceGrades && gradeSource.modified && <small className="tutorial-linked-ut">BE {gradeSource.standardGrade} · BP {gradeSource.progressGrade}</small>}
-                                {gradeSource.source === 'linked' && (
-                                  <small className="tutorial-linked-ut">{gradeSource.utName || 'Última mirada'}</small>
-                                )}
-                                {gradeSource.modified && (
-                                  <div className="tutorial-grade-tools">
-                                    <span
-                                      className="tutorial-modified-indicator"
-                                      title="Competència modificada: es compta com a D en el balanç estàndard."
+                                  <span>{student.name}</span>
+                                  <small>{student.halfGroup || 'Sense mig grup'}</small>
+                                </button>
+                              </th>
+                              {selectedCompetencies.map((competency) => {
+                                const gradeSource = getTutorialCompetencyGradeSource({
+                                  classId: activeClassId,
+                                  competency,
+                                  evaluationContext,
+                                  student,
+                                  studentId: student.id,
+                                  subject: selectedSubject,
+                                  tutorialMarks,
+                                })
+                                const value = gradeSource.value
+                                return (
+                                  <td key={`${student.id}_${competency.key}`}>
+                                    <select
+                                      className={`${gradeTextClassName(value)} ${
+                                        gradeSource.source === 'linked' ? 'linked-grade-select' : ''
+                                      } ${gradeSource.source === 'modified' ? 'modified-grade-select' : ''} ${
+                                        gradeSource.source === 'exempt' ? 'exempt-grade-select' : ''
+                                      }`}
+                                      aria-label={`${student.name} · ${competency.name}`}
+                                      data-tutorial-grade-select="true"
+                                      disabled={gradeSource.source === 'modified' || gradeSource.source === 'exempt'}
+                                      onKeyDown={(event) => {
+                                        if (gradeSource.source === 'modified' || gradeSource.source === 'exempt') return
+                                        const key = event.key.toUpperCase()
+                                        const nextValue = key === 'N' ? 'NA' : key
+                                        if (['A', 'B', 'C', 'D', 'NA'].includes(nextValue)) {
+                                          event.preventDefault()
+                                          updateTutorialMark({
+                                            classId: activeClassId,
+                                            studentId: student.id,
+                                            subject: selectedSubject,
+                                            competencyKey: competency.key,
+                                            value: nextValue,
+                                          })
+                                          const currentField = event.currentTarget
+                                          window.setTimeout(() => focusNextTutorialGradeSelect(currentField), 0)
+                                        }
+                                        if (event.key === 'Backspace' || event.key === 'Delete') {
+                                          event.preventDefault()
+                                          updateTutorialMark({
+                                            classId: activeClassId,
+                                            studentId: student.id,
+                                            subject: selectedSubject,
+                                            competencyKey: competency.key,
+                                            value: '',
+                                          })
+                                        }
+                                      }}
+                                      onChange={(event) =>
+                                        updateTutorialMark({
+                                          classId: activeClassId,
+                                          studentId: student.id,
+                                          subject: selectedSubject,
+                                          competencyKey: competency.key,
+                                          value: event.target.value,
+                                        })
+                                      }
+                                      title={
+                                        gradeSource.source === 'modified'
+                                          ? 'Competència modificada: compta com a D en el balanç estàndard.'
+                                          : gradeSource.source === 'exempt'
+                                            ? 'Matèria exempta per a aquest alumne.'
+                                            : gradeSource.source === 'linked'
+                                          ? `Nota llegida de ${linkedClass?.name || 'la classe vinculada'} (${gradeSource.utName || 'última mirada'}). Pots sobreescriure-la.`
+                                          : gradeSource.sourceLabel || (gradeSource.hasBalanceGrades ? 'Balanç BE/BP' : 'Nota tutorial pròpia')
+                                      }
+                                      value={value}
                                     >
-                                      M
-                                    </span>
-                                  </div>
-                                )}
+                                      {GRADE_OPTIONS.map((option) => (
+                                        <option key={option} value={option}>
+                                          {option || '-'}
+                                        </option>
+                                      ))}
+                                    </select>
+                                    {gradeSource.source === 'exempt' && <small className="tutorial-linked-ut">Exempta</small>}
+                                    {gradeSource.hasBalanceGrades && <small className="tutorial-linked-ut">BE {gradeSource.standardGrade} · BP {gradeSource.progressGrade}</small>}
+                                    {(gradeSource.sourceLabel || gradeSource.utName) && (
+                                      <small className="tutorial-linked-ut">{gradeSource.sourceLabel || gradeSource.utName}</small>
+                                    )}
+                                    {gradeSource.modified && (
+                                      <div className="tutorial-grade-tools">
+                                        <span
+                                          className="tutorial-modified-indicator"
+                                          title="Competència modificada: es compta com a D en el balanç estàndard."
+                                        >
+                                          M
+                                        </span>
+                                      </div>
+                                    )}
+                                  </td>
+                                )
+                              })}
+                              <td>
+                                <span className={gradeClassName(finalGrade)}>{finalGrade || '-'}</span>
                               </td>
-                            )
-                          })}
-                          <td>
-                            <span className={gradeClassName(finalGrade)}>{finalGrade || '-'}</span>
-                          </td>
-                        </tr>
-                      )
-                    })}
-                  </tbody>
-                </table>
-              </div>
-            )}
-          </article>
-        </section>
+                            </tr>
+                          )
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </article>
+              <details className="tutorial-evaluation-disclosure">
+                <summary>Cobertura per assignatura</summary>
+                <div className="tutorial-subject-overview">
+                  {subjectOptions.map((item) => (
+                    <SubjectCatalogCard
+                      completion={subjectCompletion.get(item.subject)}
+                      item={item}
+                      key={item.subject}
+                      onSelect={(subject) => {
+                        setSubjectFilter(subject)
+                        window.requestAnimationFrame(() => gradeGridRef.current?.focus())
+                      }}
+                    />
+                  ))}
+                </div>
+              </details>
+            </section>
+          )}
+        />
       )}
 
       {activePanel === 'tracking' && (
         <section className="tutorial-tracking-panel" data-tour="tutoring-tracking-panel">
-          <div className="tutorial-registry-summary">
-            <article>
-              <span>Informacions registrades</span>
-              <strong>{tutorialRecordSummary.registryRecords.length}</strong>
-            </article>
-            <article className={tutorialRecordSummary.importantRecords.length > 0 ? 'important' : ''}>
-              <span>A tenir en compte</span>
-              <strong>{tutorialRecordSummary.importantRecords.length}</strong>
-            </article>
-            <article className={tutorialRecordSummary.pendingRecords.length > 0 ? 'pending' : ''}>
-              <span>Seguiments pendents</span>
-              <strong>{tutorialRecordSummary.pendingRecords.length}</strong>
-            </article>
-            <article className={tutorialRecordSummary.overdueRecords.length > 0 ? 'overdue' : ''}>
-              <span>Seguiments vençuts</span>
-              <strong>{tutorialRecordSummary.overdueRecords.length}</strong>
-            </article>
-          </div>
-
-          {tutorialRecordSummary.importantRecords.length > 0 && (
-            <section className="tutorial-registry-important-strip">
+          <TutoringToolHeader title="Seguiment tutorial" classLabel={activeClass?.name} onBack={returnToTutoringHome}>
+            <button className="tutoring-tool-primary" type="button" disabled={!classStudents.length} onClick={() => openTrackingAnnotation()}><Plus size={17} /> Nova anotació</button>
+          </TutoringToolHeader>
+          <nav className="tutoring-view-switch" aria-label="Vistes de seguiment tutorial">
+            {[['group', 'Seguiment del grup'], ['history', 'Historial'], ['supports', 'DOIPs i adaptacions']].map(([id, label]) =>
+              <button type="button" key={id} data-tour={id === 'supports' ? 'tutorial-tracking-supports' : undefined} aria-pressed={trackingView === id} onClick={() => setTrackingView(id)}>{label}</button>)}
+          </nav>
+          {trackingView === 'group' && <TutorialTrackingOverview key={activeClassId} rows={trackingRows} today={getAbsenceTimeParts().date} onOpenStudent={openTrackingStudent} onAnnotate={openTrackingAnnotation} />}
+          {trackingView === 'history' && <article className="tracking-history-view" data-tour="tutorial-history">
               <div>
-                <Star size={19} />
-                <strong>A tenir en compte ara</strong>
+                <h3>Historial del grup</h3>
               </div>
-              <div className="tutorial-registry-important-list">
-                {tutorialRecordSummary.importantRecords.slice(0, 6).map((record) => {
-                  const student = classStudents.find((item) => item.id === record.studentId)
-                  return (
-                    <button
-                      key={record.id}
-                      onClick={() => setSelectedTutorialRecordStudentId(record.studentId)}
-                      type="button"
-                    >
-                      <strong>{student?.name || 'Alumne no trobat'}</strong>
-                      <span>{record.note}</span>
-                    </button>
-                  )
-                })}
-              </div>
-            </section>
-          )}
-
-          <div className="tutorial-tracking-grid">
-            <article data-tour="tutorial-new-annotation" className={`tutoring-card tutorial-record-form-card ${familyInterviewActive ? 'family-interview-active' : ''}`}>
-              <div>
-                <Plus size={24} />
-                <h2>Nova anotació</h2>
-              </div>
-              <p>
-                Deixa constància només de la informació útil per orientar les properes actuacions tutorials.
-              </p>
-
-              <form className="tutorial-record-form" onSubmit={handleSubmitTutorialRecord}>
-                <label>
-                  Alumne
-                  <select
-                    onChange={(event) => setRecordForm((current) => ({ ...current, studentId: event.target.value }))}
-                    value={recordForm.studentId}
-                  >
-                    <option value="">Primer alumne de la llista</option>
-                    {classStudents.map((student) => (
-                      <option key={student.id} value={student.id}>
-                        {student.name}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-
-                <label>
-                  Tipus
-                  <select
-                    className={`tutorial-record-type-select ${selectedRecordType.tone}`}
-                    onChange={(event) =>
-                      setRecordForm((current) => ({
-                        ...current,
-                        type: event.target.value,
-                        agendaKind: event.target.value === 'agenda' ? current.agendaKind || 'work' : current.agendaKind,
-                      }))
-                    }
-                    value={recordForm.type}
-                  >
-                    <optgroup label="Registre tutorial">
-                      {TUTORING_REGISTRY_TYPES.map((type) => (
-                        <option key={type.id} value={type.id}>{type.label}</option>
-                      ))}
-                    </optgroup>
-                    <optgroup label="Incidències i altres registres">
-                      {TUTORING_RECORD_TYPES.filter((type) => type.id !== 'doip').map((type) => (
-                        <option key={type.id} value={type.id}>{type.label}</option>
-                      ))}
-                    </optgroup>
-                  </select>
-                </label>
-
-                {recordForm.type === 'family-contact' && (
-                  <>
-                    <div className="family-interview-mode">
-                      <span>Format del registre</span>
-                      <div>
-                        <button className={!recordForm.familyInterviewEnabled ? 'active' : ''} onClick={() => setRecordForm((current) => ({ ...current, familyInterviewEnabled: false }))} type="button">Anotació breu</button>
-                        <button className={recordForm.familyInterviewEnabled ? 'active' : ''} onClick={() => setRecordForm((current) => ({ ...current, contactChannel: 'meeting', contactOutcome: 'contacted', familyInterviewEnabled: true }))} type="button">Entrevista completa</button>
-                      </div>
-                    </div>
-                    <label>
-                      Canal
-                      <select
-                        onChange={(event) => setRecordForm((current) => ({ ...current, contactChannel: event.target.value }))}
-                        value={recordForm.contactChannel}
-                      >
-                        {FAMILY_CONTACT_CHANNELS.map((option) => (
-                          <option key={option.id} value={option.id}>{option.label}</option>
-                        ))}
-                      </select>
-                    </label>
-                    <label>
-                      Resultat
-                      <select
-                        onChange={(event) => setRecordForm((current) => ({ ...current, contactOutcome: event.target.value }))}
-                        value={recordForm.contactOutcome}
-                      >
-                        {FAMILY_CONTACT_OUTCOMES.map((option) => (
-                          <option key={option.id} value={option.id}>{option.label}</option>
-                        ))}
-                      </select>
-                    </label>
-                    <label className="full">
-                      {familyInterviewActive ? 'Assistents · opcional' : 'Persona de contacte · opcional'}
-                      <input
-                        onChange={(event) => setRecordForm((current) => ({ ...current, contactPerson: event.target.value }))}
-                        placeholder="Ex: mare, pare, tutor legal..."
-                        value={recordForm.contactPerson}
-                      />
-                    </label>
-                  </>
-                )}
-
-                {familyInterviewActive && (
-                  <FamilyInterviewTemplate
-                    draft={recordForm.familyInterview}
-                    onChange={(field, value) => setRecordForm((current) => ({
-                      ...current,
-                      familyInterview: { ...current.familyInterview, [field]: value },
-                    }))}
-                    onToggleTopic={(topicId) => setRecordForm((current) => ({
-                      ...current,
-                      familyInterview: {
-                        ...current.familyInterview,
-                        topics: current.familyInterview.topics.includes(topicId)
-                          ? current.familyInterview.topics.filter((id) => id !== topicId)
-                          : [...current.familyInterview.topics, topicId],
-                      },
-                    }))}
-                  />
-                )}
-
-                {recordForm.type === 'agenda' && (
-                  <div className="tutorial-agenda-kind-toggle">
-                    <span>Tipus de nota</span>
-                    <div>
-                      {TUTORING_AGENDA_NOTE_TYPES.map((type) => (
-                        <button
-                          className={recordForm.agendaKind === type.id ? 'active' : ''}
-                          key={type.id}
-                          onClick={() => setRecordForm((current) => ({ ...current, agendaKind: type.id }))}
-                          type="button"
-                        >
-                          {type.label}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-                )}
-
-                <label>
-                  Data
-                  <input
-                    onChange={(event) => setRecordForm((current) => ({ ...current, date: event.target.value }))}
-                    type="date"
-                    value={recordForm.date}
-                  />
-                </label>
-
-                {recordForm.type === 'student-interview' && (
-                  <button
-                    className="student-interview-template-button"
-                    onClick={() => setRecordForm((current) => ({ ...current, studentInterviewEnabled: !current.studentInterviewEnabled }))}
-                    type="button"
-                  >{studentInterviewActive ? 'Anotació lliure' : 'Usar plantilla'}</button>
-                )}
-                {studentInterviewActive && (
-                  <StudentInterviewForm
-                    additionalNote={recordForm.note}
-                    onAdditionalNoteChange={(note) => setRecordForm((current) => ({ ...current, note }))}
-                    onChange={(studentInterviewQuestions) => setRecordForm((current) => ({ ...current, studentInterviewQuestions }))}
-                    questions={recordForm.studentInterviewQuestions}
-                  />
-                )}
-                {!familyInterviewActive && !studentInterviewActive && <label className="full">
-                  Resum
-                  <textarea
-                    maxLength={TUTORING_TEXT_LIMIT}
-                    onChange={(event) => setRecordForm((current) => ({ ...current, note: event.target.value }))}
-                    placeholder={
-                      isTutorialRegistryRecord(recordForm)
-                        ? 'Què ha passat, què cal tenir present i quin acord s’ha pres?'
-                        : 'Motiu o observació del registre...'
-                    }
-                    required={isTutorialRegistryRecord(recordForm)}
-                    value={recordForm.note}
-                  />
-                </label>}
-
-                {isTutorialRegistryRecord(recordForm) && (
-                  <>
-                    <label>
-                      Proper seguiment · opcional
-                      <input
-                        min={recordForm.date}
-                        onInput={(event) => {
-                          const followUpDate = event.currentTarget.value
-                          setRecordForm((current) => ({ ...current, followUpDate }))
-                        }}
-                        type="date"
-                        value={recordForm.followUpDate}
-                      />
-                    </label>
-                    <label className="tutorial-important-toggle">
-                      <input
-                        checked={recordForm.isImportant}
-                        onChange={(event) => setRecordForm((current) => ({ ...current, isImportant: event.target.checked }))}
-                        type="checkbox"
-                      />
-                      <span>
-                        <strong>Destacar a «A tenir en compte»</strong>
-                        <small>Per a informació vigent que no s’ha de perdre dins l’historial.</small>
-                      </span>
-                    </label>
-                  </>
-                )}
-
-                <button className="primary-action" disabled={classStudents.length === 0 || (isTutorialRegistryRecord(recordForm) && !preparedRecordNote.trim())} type="submit">
-                  Desar anotació
-                </button>
-              </form>
-
-              <details className="tutorial-disciplinary-register">
-                <summary>Incidències i altres registres de seguiment</summary>
-                <div className="tutorial-record-summary">
-                  {TUTORING_RECORD_TYPES.filter((type) => type.id !== 'doip').map((type) => (
-                    <button
-                      className={`tutorial-record-pill ${type.tone} ${recordForm.type === type.id ? 'active' : ''}`}
-                      key={type.id}
-                      onClick={() => setRecordForm((current) => ({ ...current, type: type.id }))}
-                      type="button"
-                    >
-                      <strong>{countByType(classTutorialRecords, type.id)}</strong>
-                      {type.label}
-                    </button>
-                  ))}
-                </div>
-              </details>
-            </article>
-
-            <article className="tutoring-card" data-tour="tutorial-registry">
-              <div>
-                <UsersRound size={24} />
-                <h2>Registre per alumne</h2>
-              </div>
-              {tutorialRecordSummary.studentsWithRegistry.length === 0 ? (
-                <div className="empty-state compact">Encara no hi ha informacions registrades en aquesta classe.</div>
+              <label>Tipus de registre <select value={trackingHistoryFilter} onChange={event => setTrackingHistoryFilter(event.target.value)}>
+                <option value="">Tots els tipus ({tutorialRecordSummary.historyRecords.length})</option>
+                {[...TUTORING_REGISTRY_TYPES, ...TUTORING_RECORD_TYPES].map(type => <option key={type.id} value={type.id}>{type.label} ({countByType(classTutorialRecords, type.id)})</option>)}
+              </select></label>
+              {visibleTrackingHistory.length === 0 ? (
+                <div className="empty-state compact">{trackingHistoryFilter ? 'Cap registre d’aquest tipus.' : 'Encara no hi ha registres.'}</div>
               ) : (
-                <div className="tutorial-tracking-student-list">
-                  {tutorialRecordSummary.studentsWithRegistry
-                    .slice()
-                    .sort((a, b) => b.overdue - a.overdue || b.important - a.important || b.pending - a.pending || b.registryTotal - a.registryTotal)
-                    .slice(0, 16)
-                    .map((row) => (
-                    <button
-                      className="tutorial-tracking-student-row"
-                      key={row.student.id}
-                      onClick={() => setSelectedTutorialRecordStudentId(row.student.id)}
-                      type="button"
-                    >
+                <div className="tutorial-record-history compact">
+                  {visibleTrackingHistory.map((record) => (
+                    <article className={`tutorial-record-entry ${record.typeMeta.tone}`} key={record.id}>
                       <div>
-                        <strong>{row.student.name}</strong>
-                        <small>{row.student.halfGroup || 'Sense mig grup'}</small>
+                        {record.student ? <button type="button" className="tracking-record-access" onClick={() => openTrackingStudent(record.student.id, record.id)}>{record.student.name}</button> : <strong>Alumne no trobat</strong>}
+                        <span>
+                          {record.typeMeta.label} · {formatShortDate(record.date)}
+                        </span>
+                        {record.studentInterview ? <StudentInterviewAnswers interview={record.studentInterview} /> : <p>{record.note || 'Sense comentari afegit.'}</p>}
                       </div>
-                      {row.important > 0 && <span className="important">{row.important} important</span>}
-                      {row.pending > 0 && <span className={row.overdue > 0 ? 'overdue' : ''}>{row.pending} pendent</span>}
-                      <span>{row.registryTotal} anot.</span>
-                    </button>
+                      <button
+                        className="icon-button danger subtle"
+                        onClick={() => deleteTutorialRecord(record.id)}
+                        title="Eliminar registre"
+                        type="button"
+                      >
+                        <Trash2 size={16} />
+                      </button>
+                    </article>
                   ))}
                 </div>
               )}
-            </article>
-
-            <article className="tutoring-card tutorial-doip-card" data-tour="tutoring-doip-card">
-              <div>
-                <ClipboardList size={24} />
-                <h2>DOIPs</h2>
-              </div>
-              <p>Consulta els DOIPs de cada alumne o afegeix-ne un amb la data, el contingut de l’equip educatiu i les mesures educatives acordades.</p>
+            </article>}
+          {trackingView === 'supports' && <section className="tracking-supports" aria-label="DOIPs i adaptacions">
+            <details open={trackingSupport === 'doip'}>
+              <summary onClick={event => { event.preventDefault(); setTrackingSupport(current => current === 'doip' ? '' : 'doip') }}>DOIPs</summary>
+              {trackingSupport === 'doip' && <article className="tracking-support-content tutorial-doip-card" data-tour="tutoring-doip-card">
               <div className="tutorial-profile-filter-tabs" aria-label="Estat dels DOIPs">
                 {doipGroups.map((group) => <button key={group.id} type="button"
                   className={doipFilter === group.id ? 'active' : ''}
@@ -8606,8 +7814,7 @@ export function TutoringView({ halfGroupDraftSession }) {
                 ) : matchingDoipRows.length === 0 ? (
                   <div className="empty-state compact">No s’ha trobat cap alumne amb aquest nom.</div>
                 ) : doipGroups.filter((group) => group.id === doipFilter).map((group) => (
-                  <section className="tutorial-doip-group" key={group.id} aria-labelledby={`doip-group-${group.id}`}>
-                    <h3 id={`doip-group-${group.id}`}>{group.label} ({group.rows.length})</h3>
+                  <section className="tutorial-doip-group" key={group.id} aria-label={group.label}>
                     {group.rows.length === 0 ? (
                       <p>{doipSearchValue.trim() ? 'Cap coincidència en aquest grup.' : 'Cap alumne en aquest grup.'}</p>
                     ) : (
@@ -8629,14 +7836,12 @@ export function TutoringView({ halfGroupDraftSession }) {
                   </section>
                 ))}
               </div>
-            </article>
-          </div>
-
-          <section className="tutorial-student-profile-tools">
-            <article className="tutoring-card tutorial-modified-card" data-tour="tutoring-modified-card">
+            </article>}
+            </details>
+            <details open={trackingSupport === 'modified'}>
+              <summary onClick={event => { event.preventDefault(); setTrackingSupport(current => current === 'modified' ? '' : 'modified') }}>Competències modificades</summary>
+              {trackingSupport === 'modified' && <article className="tracking-support-content tutorial-modified-card" data-tour="tutoring-modified-card">
               <div>
-                <SlidersHorizontal size={24} />
-                <h2>Competències modificades</h2>
                 <button
                   className="secondary-action compact"
                   onClick={() => openModifiedCompetencyConfig()}
@@ -8653,7 +7858,7 @@ export function TutoringView({ halfGroupDraftSession }) {
                 <div className="empty-state compact">Encara no hi ha competències modificades registrades.</div>
               ) : (
                 <div className="tutorial-modified-list">
-                  {modifiedCompetencyRows.slice(0, 12).map((row) => (
+                  {modifiedCompetencyRows.map((row) => (
                     <article className="tutorial-modified-row" key={row.student.id}>
                       <div>
                         <strong>{row.student.name}</strong>
@@ -8661,7 +7866,7 @@ export function TutoringView({ halfGroupDraftSession }) {
                       </div>
                       <button
                         onClick={() => setSelectedModifiedStudentId(row.student.id)}
-                        title="Veure assignatures i competències modificades"
+                        aria-label={`Veure assignatures i competències modificades de ${row.student.name}`}
                         type="button"
                       >
                         {row.subjectCount}
@@ -8675,12 +7880,12 @@ export function TutoringView({ halfGroupDraftSession }) {
                   ))}
                 </div>
               )}
-            </article>
-
-            <article className="tutoring-card tutorial-exemptions-card" data-tour="tutoring-exemptions-card">
+            </article>}
+            </details>
+            <details open={trackingSupport === 'exemptions'}>
+              <summary onClick={event => { event.preventDefault(); setTrackingSupport(current => current === 'exemptions' ? '' : 'exemptions') }}>Exempcions i balanç modificat</summary>
+              {trackingSupport === 'exemptions' && <article className="tracking-support-content tutorial-exemptions-card" data-tour="tutoring-exemptions-card">
               <div>
-                <ShieldAlert size={24} />
-                <h2>Exempcions i balanç modificat</h2>
                 <button
                   className="secondary-action compact"
                   disabled={classStudents.length === 0}
@@ -8691,7 +7896,7 @@ export function TutoringView({ halfGroupDraftSession }) {
                 </button>
               </div>
               <p>
-                Només es mostren els alumnes amb alguna matèria exempta. La taula tutorial ignorarà aquestes notes.
+                Les matèries exemptes queden fora del balanç tutorial.
               </p>
               {exemptionRows.length === 0 ? (
                 <div className="empty-state compact">Encara no hi ha cap alumne amb matèries exemptes.</div>
@@ -8704,6 +7909,7 @@ export function TutoringView({ halfGroupDraftSession }) {
                         <strong>{row.subjects[0]}</strong>
                       ) : (
                         <button
+                          aria-label={`Veure les ${row.subjects.length} matèries exemptes de ${row.student.name}`}
                           className="tutorial-exemption-count"
                           onClick={() => setSelectedExemptionStudentId(row.student.id)}
                           type="button"
@@ -8715,47 +7921,11 @@ export function TutoringView({ halfGroupDraftSession }) {
                   ))}
                 </div>
               )}
-            </article>
-          </section>
-
-          <section className="tutorial-tracking-lower-grid">
-            <article className="tutoring-card compact" data-tour="tutorial-history">
-              <div>
-                <CalendarDays size={22} />
-                <h2>Historial recent</h2>
-              </div>
-              {tutorialRecordSummary.recentRecords.length === 0 ? (
-                <div className="empty-state compact">Quan afegeixis registres, apareixeran aquí ordenats per data.</div>
-              ) : (
-                <div className="tutorial-record-history compact">
-                  {tutorialRecordSummary.recentRecords.map((record) => (
-                    <article className={`tutorial-record-entry ${record.typeMeta.tone}`} key={record.id}>
-                      <div>
-                        <strong>{record.student?.name || 'Alumne no trobat'}</strong>
-                        <span>
-                          {record.typeMeta.label} · {formatShortDate(record.date)}
-                        </span>
-                        {record.studentInterview ? <StudentInterviewAnswers interview={record.studentInterview} /> : <p>{record.note || 'Sense comentari afegit.'}</p>}
-                      </div>
-                      <button
-                        className="icon-button danger subtle"
-                        onClick={() => deleteTutorialRecord(record.id)}
-                        title="Eliminar registre"
-                        type="button"
-                      >
-                        <Trash2 size={16} />
-                      </button>
-                    </article>
-                  ))}
-                </div>
-              )}
-            </article>
-
-            <article className="tutoring-card tutorial-intelligences-card" data-tour="tutoring-intelligences-card">
-              <div>
-                <Star size={24} />
-                <h2>Intel·ligències múltiples</h2>
-              </div>
+            </article>}
+            </details>
+            <details open={trackingSupport === 'intelligences'}>
+              <summary onClick={event => { event.preventDefault(); setTrackingSupport(current => current === 'intelligences' ? '' : 'intelligences') }}>Intel·ligències múltiples</summary>
+              {trackingSupport === 'intelligences' && <article className="tracking-support-content tutorial-intelligences-card" data-tour="tutoring-intelligences-card">
               <p>Assigna perfils predominants per tenir una lectura ràpida del grup i preparar activitats variades.</p>
               {intelligenceSummary.length > 0 && (
                 <div className="tutorial-intelligence-summary">
@@ -8767,12 +7937,12 @@ export function TutoringView({ halfGroupDraftSession }) {
                 </div>
               )}
               <div className="tutorial-intelligence-list">
-                {classStudents.slice(0, 14).map((student) => {
+                {classStudents.map((student) => {
                   const selectedIntelligences = student.multipleIntelligences || []
                   return (
                     <div className="tutorial-intelligence-row" key={student.id}>
                       <strong>{student.name}</strong>
-                      <select
+                      <select aria-label={`Afegir perfil a ${student.name}`}
                         onChange={(event) => {
                           if (!event.target.value) return
                           toggleStudentArrayValue(student, 'multipleIntelligences', event.target.value)
@@ -8798,6 +7968,7 @@ export function TutoringView({ halfGroupDraftSession }) {
                             return (
                               <button
                                 key={id}
+                                aria-label={`Retirar ${option?.label || id} de ${student.name}`}
                                 onClick={() => toggleStudentArrayValue(student, 'multipleIntelligences', id)}
                                 type="button"
                               >
@@ -8811,56 +7982,39 @@ export function TutoringView({ halfGroupDraftSession }) {
                   )
                 })}
               </div>
-            </article>
-          </section>
+            </article>}
+            </details>
+          </section>}
         </section>
       )}
 
       {activePanel === 'relationships' && (
         <section className="tutorial-relationships-panel" data-tour="tutoring-relationships-panel">
-          <GroupToolsMenu onOpen={openOrganizationTool} />
-          <section className="tutorial-tool-launch-grid" data-tour="tutoring-relationship-tools">
-            <ContextualTab data-tour="tutoring-tool-sociogram" help="Obre un mapa visual estable de les relacions reals del grup i permet enfocar cada alumne." helpTitle="Sociograma" onClick={() => setActiveRelationshipTool('sociogram')} type="button">
-              <Network size={25} />
-              <strong>Sociograma</strong>
-            </ContextualTab>
-            <ContextualTab data-tour="tutoring-tool-survey" help="Crea enllaços per recollir respostes de l’alumnat i permet afegir observacions docents." helpTitle="Qüestionari sociomètric" onClick={() => setActiveRelationshipTool('survey')} type="button">
-              <ClipboardList size={25} />
-              <strong>Qüestionari sociomètric</strong>
-            </ContextualTab>
-            <ContextualTab data-tour="tutoring-tool-reports" help="Converteix les dades del sociograma en lectures docents, prioritats, comparacions i propostes d’actuació." helpTitle="Informes sociomètrics" onClick={() => setActiveRelationshipTool('reports')} type="button">
-              <FileText size={25} />
-              <strong>Informes sociomètrics</strong>
-            </ContextualTab>
+          <section className="tutoring-organize" aria-label="Sociometria" data-tour="tutoring-relationship-tools">
+            <h2>Sociometria</h2>
+            <div className="tutoring-organize-links">
+              <button data-tour="tutoring-tool-sociogram" onClick={() => setActiveRelationshipTool('sociogram')} type="button">
+                <Network aria-hidden="true" size={20} />Sociograma
+              </button>
+              <button data-tour="tutoring-tool-survey" onClick={() => setActiveRelationshipTool('survey')} type="button">
+                <ClipboardList aria-hidden="true" size={20} />Qüestionari sociomètric
+              </button>
+              <button data-tour="tutoring-tool-reports" onClick={() => setActiveRelationshipTool('reports')} type="button">
+                <FileText aria-hidden="true" size={20} />Informes sociomètrics
+              </button>
+            </div>
           </section>
+          <GroupToolsMenu onOpen={openOrganizationTool} />
 
           <section
             className={`sociometric-import-panel relationship-tool-panel ${
               activeRelationshipTool === 'survey' ? 'active' : ''
             }`}
           >
-            <header>
-              <div>
-                <span className="section-kicker">
-                  <ClipboardList size={17} />
-                  Qüestionari sociomètric
-                </span>
-                <div className="contextual-section-title">
-                  <h2>Crear qüestionari per al grup</h2>
-                  <ContextualHelp title="Qüestionari sociomètric">Crea un enllaç propi d’Avaluapro, envia’l a l’alumnat i recull les respostes sense formularis ni fulls externs. També hi pots afegir observacions docents puntuals.</ContextualHelp>
-                </div>
-              </div>
-              <div className="sociometric-import-actions">
-                <button
-                  className="tool-back-button contextual"
-                  onClick={() => setActiveRelationshipTool('sociogram')}
-                  type="button"
-                >
-                  <ArrowLeft aria-hidden="true" size={17} />
-                  Tornar al sociograma
-                </button>
-              </div>
-            </header>
+            <TutoringToolHeader title="Qüestionari sociomètric" classLabel={activeClass?.name} onBack={returnToTutoringHome}>
+              <button type="button" onClick={() => setActiveRelationshipTool('sociogram')}>Obrir sociograma</button>
+              <ContextualHelp title="Qüestionari sociomètric">Crea un enllaç per recollir les respostes de l’alumnat. També hi pots afegir observacions docents.</ContextualHelp>
+            </TutoringToolHeader>
 
             <div className="sociometric-survey-manager">
               <article className="sociometric-survey-hero">
@@ -9158,33 +8312,15 @@ export function TutoringView({ halfGroupDraftSession }) {
               activeRelationshipTool === 'reports' ? 'active' : ''
             }`}
           >
-            <header>
-              <div>
-                <span className="section-kicker">
-                  <FileText size={17} />
-                  Informes sociomètrics
-                </span>
-                <div className="contextual-section-title">
-                  <h2>Generador d’informes</h2>
-                  <ContextualHelp title="Generador d’informes sociomètrics">Tria el tipus d’informe, activa les seccions necessàries i desa la vista com a PDF des del diàleg d’impressió del navegador.</ContextualHelp>
-                </div>
-              </div>
-              <div className="sociometric-import-actions">
-                <button
-                  className="primary-action compact"
-                  disabled={!['teachers', 'quick', 'complete', 'individual', 'comparative'].includes(selectedSociometricReportType)}
-                  onClick={printSociometricReport}
-                  type="button"
-                >
-                  <FileDown size={16} />
-                  Imprimir / guardar PDF
-                </button>
-                <button className="tool-back-button" onClick={() => setActiveRelationshipTool('')} type="button">
-                  <ArrowLeft aria-hidden="true" size={17} />
-                  Tornar a eines
-                </button>
-              </div>
-            </header>
+            <TutoringToolHeader title="Informes sociomètrics" classLabel={activeClass?.name} onBack={returnToTutoringHome}>
+              <button className="tutoring-tool-primary" type="button"
+                disabled={!['teachers', 'quick', 'complete', 'individual', 'comparative'].includes(selectedSociometricReportType)}
+                onClick={() => printSociometricReport()}>
+                <FileDown aria-hidden="true" size={16} /> Imprimir o desar PDF
+              </button>
+              <button type="button" onClick={() => setActiveRelationshipTool('sociogram')}>Obrir sociograma</button>
+              <ContextualHelp title="Informes sociomètrics">Tria el tipus d’informe i les seccions que necessites. Pots desar-lo com a PDF des del diàleg d’impressió.</ContextualHelp>
+            </TutoringToolHeader>
 
             <div className="sociometric-reports-overview">
               <article>
@@ -9199,12 +8335,12 @@ export function TutoringView({ halfGroupDraftSession }) {
               </article>
               <article>
                 <span>Prioritaris</span>
-                <strong>{sociometricReportSnapshot.priorityCount}</strong>
+                <strong>{sociometricMetrics.hasSocialEvidence ? sociometricReportSnapshot.priorityCount : 'Sense dades'}</strong>
                 <small>aïllats o rebutjats</small>
               </article>
               <article>
                 <span>Líders</span>
-                <strong>{sociometricReportSnapshot.leaderCount}</strong>
+                <strong>{sociometricMetrics.hasSocialEvidence ? sociometricReportSnapshot.leaderCount : 'Sense dades'}</strong>
                 <small>possibles suports positius</small>
               </article>
             </div>
@@ -9253,7 +8389,7 @@ export function TutoringView({ halfGroupDraftSession }) {
                   {sociometricReportSnapshot.priorityNames.length > 0 ? (
                     <p>Alumnes a revisar primer: {sociometricReportSnapshot.priorityNames.join(', ')}.</p>
                   ) : (
-                    <p>No hi ha alumnes classificats com a rebutjats o aïllats amb les dades actuals.</p>
+                    <p>{sociometricMetrics.hasSocialEvidence ? 'No hi ha alumnes classificats com a rebutjats o aïllats amb les dades actuals.' : SOCIOMETRIC_CATEGORY_META['Sense dades'].description}</p>
                   )}
                 </div>}
               </article>
@@ -9406,6 +8542,14 @@ export function TutoringView({ halfGroupDraftSession }) {
 
             {selectedSociometricReportType === 'teachers' ? (
               <TeacherRelationshipReport students={classStudents} relations={classTutorialRelations} includeQuestionnaire={includeQuestionnaireInTeacherReport} />
+            ) : !classTutorialRelations.length && ['quick', 'complete'].includes(selectedSociometricReportType) ? (
+              <p className="empty-state compact">Sense dades. Encara no hi ha vincles registrats per valorar aquest grup.</p>
+            ) : selectedSociometricReportType === 'comparative' && !sociometricComparativeReport.comparable ? (
+              <section className="sociometric-comparative-report"><h3>Sense dades per comparar els perfils socials</h3>
+                <p>Calen afinitats o rebuigs socials registrats als dos moments seleccionats.</p>
+                {(sociometricComparisonStartMetrics.workRelationCount > 0 || sociometricComparisonEndMetrics.workRelationCount > 0) &&
+                  <p>Vincles de treball registrats: {sociometricComparisonStartMetrics.workRelationCount} → {sociometricComparisonEndMetrics.workRelationCount}.</p>}
+              </section>
             ) : selectedSociometricReportType === 'quick' ? (
               <section className="sociometric-quick-report" aria-label="Informe ràpid del grup">
                 <header>
@@ -9428,27 +8572,27 @@ export function TutoringView({ halfGroupDraftSession }) {
                 <div className="sociometric-quick-metrics">
                   <article>
                     <span>Cohesió</span>
-                    <strong>{sociometricMetrics.density}%</strong>
+                    <strong>{sociometricMetrics.hasSocialEvidence ? `${sociometricMetrics.density}%` : '—'}</strong>
                     <small>Densitat de relacions registrades.</small>
                   </article>
                   <article>
                     <span>Inclusió</span>
-                    <strong>{sociometricMetrics.inclusion}%</strong>
+                    <strong>{sociometricMetrics.hasSocialEvidence ? `${sociometricMetrics.inclusion}%` : '—'}</strong>
                     <small>Alumnes amb almenys una afinitat.</small>
                   </article>
                   <article>
                     <span>Positivitat</span>
-                    <strong>{sociometricMetrics.positivity}%</strong>
+                    <strong>{sociometricMetrics.hasSocialEvidence ? `${sociometricMetrics.positivity}%` : '—'}</strong>
                     <small>Pes de les eleccions positives.</small>
                   </article>
                   <article>
                     <span>Rebuig</span>
-                    <strong>{sociometricMetrics.rejectionDensity}%</strong>
+                    <strong>{sociometricMetrics.hasSocialEvidence ? `${sociometricMetrics.rejectionDensity}%` : '—'}</strong>
                     <small>Densitat de vincles a evitar.</small>
                   </article>
                   <article>
                     <span>Reciprocitat</span>
-                    <strong>{sociometricMetrics.reciprocalPairCount}</strong>
+                    <strong>{sociometricMetrics.hasSocialEvidence ? sociometricMetrics.reciprocalPairCount : '—'}</strong>
                     <small>Parelles socials mútues.</small>
                   </article>
                 </div>
@@ -9603,12 +8747,12 @@ export function TutoringView({ halfGroupDraftSession }) {
                       <article>
                         <span>Prioritaris</span>
                         <strong>
-                          {sociometricCompleteReport.rejectedRows.length + sociometricCompleteReport.isolatedRows.length}
+                          {sociometricMetrics.hasSocialEvidence ? sociometricCompleteReport.rejectedRows.length + sociometricCompleteReport.isolatedRows.length : 'Sense dades'}
                         </strong>
                       </article>
                       <article>
                         <span>Líders</span>
-                        <strong>{sociometricCompleteReport.leaderRows.length}</strong>
+                        <strong>{sociometricMetrics.hasSocialEvidence ? sociometricCompleteReport.leaderRows.length : 'Sense dades'}</strong>
                       </article>
                     </div>
                   </section>
@@ -9627,15 +8771,15 @@ export function TutoringView({ halfGroupDraftSession }) {
                       <p>{sociometricCompleteReport.socialReading}</p>
                       <ul className="sociometric-complete-facts">
                         <li>
-                          <strong>{sociometricMetrics.inclusion}%</strong>
+                          <strong>{sociometricMetrics.hasSocialEvidence ? `${sociometricMetrics.inclusion}%` : '—'}</strong>
                           <span>inclusió</span>
                         </li>
                         <li>
-                          <strong>{sociometricMetrics.positivity}%</strong>
+                          <strong>{sociometricMetrics.hasSocialEvidence ? `${sociometricMetrics.positivity}%` : '—'}</strong>
                           <span>positivitat</span>
                         </li>
                         <li>
-                          <strong>{sociometricMetrics.rejectionDensity}%</strong>
+                          <strong>{sociometricMetrics.hasSocialEvidence ? `${sociometricMetrics.rejectionDensity}%` : '—'}</strong>
                           <span>rebuig</span>
                         </li>
                       </ul>
@@ -10166,33 +9310,18 @@ export function TutoringView({ halfGroupDraftSession }) {
               activeRelationshipTool === 'sociogram' ? 'active' : ''
             }`}
           >
-            <header>
-              <div>
-                <span className="section-kicker">
-                  <Network size={17} />
-                  Sociograma visual
-                </span>
-                <div className="contextual-section-title">
-                  <h2>Mapa de relacions</h2>
-                  <ContextualHelp title="Mapa de relacions">En aquest mapa radial, els casos més integrats queden cap al centre i l’alumnat aïllat o rebutjat cap a l’exterior. Clica un alumne per enfocar-ne les relacions.</ContextualHelp>
-                </div>
-              </div>
+            <TutoringToolHeader title="Sociograma" classLabel={activeClass?.name} onBack={returnToTutoringHome}>
+              <button type="button" onClick={() => setActiveRelationshipTool('survey')}>Obrir qüestionari</button>
+              <button type="button" onClick={() => setActiveRelationshipTool('reports')}>Veure informes</button>
+              <ContextualHelp title="Mapa de relacions">Els alumnes amb més integració queden cap al centre del mapa. Selecciona un nom per veure’n els vincles.</ContextualHelp>
+            </TutoringToolHeader>
+            <details className="tutorial-sociogram-disclosure">
+              <summary>Opcions del mapa</summary>
               <div className="tutorial-sociogram-actions">
-                <button className="tool-back-button" onClick={() => setActiveRelationshipTool('')} type="button">
-                  <ArrowLeft aria-hidden="true" size={17} />
-                  Tornar a eines
-                </button>
-                <button
-                  className="sociogram-survey-action"
-                  onClick={() => setActiveRelationshipTool('survey')}
-                  type="button"
-                >
-                  <ClipboardList aria-hidden="true" size={16} />
-                  Qüestionari sociomètric
-                </button>
-                <div className="tutorial-sociogram-filter-tabs" aria-label="Filtre del sociograma">
+                <div className="tutorial-sociogram-filter-tabs" role="group" aria-label="Filtre del sociograma">
                   {SOCIOGRAM_FILTERS.map((filter) => (
                     <button
+                      aria-pressed={sociogramFilter === filter.id}
                       className={sociogramFilter === filter.id ? 'active' : ''}
                       key={filter.id}
                       onClick={() => setSociogramFilter(filter.id)}
@@ -10220,12 +9349,15 @@ export function TutoringView({ halfGroupDraftSession }) {
                   Restablir mapa
                 </button>
               </div>
-            </header>
+            </details>
 
-            <SociogramInsights key={linkedClassId} students={classStudents} rows={sociometricMetrics.rows}
-              metrics={sociometricMetrics} subgroups={sociometricMetrics.subgroups}
-              hasRelations={sociometricMetrics.socialRelationCount > 0 || sociometricMetrics.rows.some((row) => row.avoidReceived > 0)}
-              onSelectStudent={setSelectedRelationStudentId} />
+            <details className="tutorial-sociogram-disclosure">
+              <summary>Anàlisi del grup i subgrups</summary>
+              <SociogramInsights key={linkedClassId} students={classStudents} rows={sociometricMetrics.rows}
+                metrics={sociometricMetrics} subgroups={sociometricMetrics.subgroups}
+                hasRelations={sociometricMetrics.hasSocialEvidence}
+                onSelectStudent={setSelectedRelationStudentId} />
+            </details>
 
             {hasManualSociogramLayout && (
               <div className="tutorial-sociogram-warning">
@@ -10352,7 +9484,7 @@ export function TutoringView({ halfGroupDraftSession }) {
                         onPointerMove={(event) => handleSociogramPointerMove(event, node)}
                         onPointerUp={(event) => handleSociogramPointerUp(event, node)}
                         style={{ left: `${node.x}%`, top: `${node.y}%` }}
-                        title={`${node.student.name} · ${sociometricRow?.category || 'Promig'}`}
+                        title={`${node.student.name} · ${sociometricRow?.category || 'Sense dades'}`}
                         type="button"
                       >
                         <span>{node.code || node.initials}</span>
@@ -10371,9 +9503,9 @@ export function TutoringView({ halfGroupDraftSession }) {
                   </span>
                   <h3>{selectedSociometricRow.student.name}</h3>
                   <p>{selectedSociometricRow.categoryMeta.description}</p>
-                  <p className="tutorial-sociogram-category-reading">
+                  {sociometricMetrics.hasSocialEvidence && <p className="tutorial-sociogram-category-reading">
                     {getSociometricCategoryExplanation(selectedSociometricRow)}
-                  </p>
+                  </p>}
                   {selectedSociogramPositionIsManual && (
                     <p className="tutorial-sociogram-position-note">
                       La posició d’aquest alumne està ajustada manualment i pot no coincidir amb la seva anella automàtica.
@@ -10655,7 +9787,7 @@ export function TutoringView({ halfGroupDraftSession }) {
                     <strong>{selectedCooperativeGroupSet.name}</strong>
                     <span>{getCooperativeGroupSetOrigin(selectedCooperativeGroupSet)}</span>
                     {selectedCooperativeGroupSet.qualitySnapshot && (
-                      <span>Qualitat en desar: {selectedCooperativeGroupSet.qualitySnapshot.score}/100 · {selectedCooperativeGroupSet.qualitySnapshot.label}. Amb les dades actuals: {cooperativeGroupSetAnalysis.score}/100 · {cooperativeGroupSetAnalysis.quality.label}.</span>
+                      <span>Qualitat en desar: {selectedCooperativeGroupSet.qualitySnapshot.score}/100 · {selectedCooperativeGroupSet.qualitySnapshot.label}. Amb les dades actuals: {cooperativeGroupSetAnalysis.score !== null && `${cooperativeGroupSetAnalysis.score}/100 · `}{cooperativeGroupSetAnalysis.quality.label}.</span>
                     )}
                     {selectedCooperativeGroupSet.observation && <p>{selectedCooperativeGroupSet.observation}</p>}
                     {!isCurrentCooperativeVersion && <button type="button" onClick={() => setSelectedCooperativeGroupSetId('')}>Veure la versió vigent</button>}
@@ -10942,7 +10074,7 @@ export function TutoringView({ halfGroupDraftSession }) {
                     <header>
                       <div>
                         <span className={`cooperative-detail-quality ${selectedCooperativeGroup.analysis?.quality.tone}`}>
-                          {selectedCooperativeGroup.analysis?.quality.label} · {selectedCooperativeGroup.analysis?.score}/100
+                          {selectedCooperativeGroup.analysis?.quality.label}{Number.isFinite(selectedCooperativeGroup.analysis?.score) && ` · ${selectedCooperativeGroup.analysis.score}/100`}
                         </span>
                         <div className="cooperative-detail-title-row">
                           <h3 id="cooperative-detail-title" tabIndex={-1}>{selectedCooperativeGroup.name}</h3>
@@ -11121,7 +10253,7 @@ export function TutoringView({ halfGroupDraftSession }) {
                               ))}
                             </ul>
                           ) : (
-                            <p>No hi ha alertes pedagògiques rellevants.</p>
+                            <p>{selectedCooperativeGroup.analysis?.score === null ? 'Falten dades per valorar els riscos de l’equip.' : 'No hi ha alertes pedagògiques rellevants.'}</p>
                           )}
                         </div>
                       </section>
@@ -11281,12 +10413,12 @@ export function TutoringView({ halfGroupDraftSession }) {
                                   ? `Millora +${cooperativeEditPreview.scoreDelta}`
                                   : cooperativeEditPreview.scoreDelta < 0
                                     ? `Empitjora ${cooperativeEditPreview.scoreDelta}`
-                                    : 'Es manté igual'}
+                                    : cooperativeEditPreview.scoreDelta === null ? 'Sense valoració' : 'Es manté igual'}
                               </strong>
-                              <small>
+                              {cooperativeEditPreview.scoreDelta !== null && <small>
                                 Qualitat global: {cooperativeGroupSetAnalysis.score}/100 →{' '}
                                 {cooperativeEditPreview.nextAnalysis.score}/100
-                              </small>
+                              </small>}
                             </div>
                             <div>
                               <b>{cooperativeEditPreview.actionLabel}</b>
@@ -11345,7 +10477,7 @@ export function TutoringView({ halfGroupDraftSession }) {
                         </strong>
                         <span>
                           {cooperativeEditPreview
-                            ? `Quedaran ${cooperativeEditPreview.nextSourceGroup.members.length} i ${cooperativeEditPreview.nextTargetGroup.members.length} alumnes. Qualitat global: ${cooperativeGroupSetAnalysis.score}/100 → ${cooperativeEditPreview.nextAnalysis.score}/100.`
+                            ? `Quedaran ${cooperativeEditPreview.nextSourceGroup.members.length} i ${cooperativeEditPreview.nextTargetGroup.members.length} alumnes.${cooperativeEditPreview.scoreDelta === null ? '' : ` Qualitat global: ${cooperativeGroupSetAnalysis.score}/100 → ${cooperativeEditPreview.nextAnalysis.score}/100.`}`
                             : 'Toca «Posar aquí» a la targeta del grup de destinació.'}
                         </span>
                         {cooperativeEditPreview?.sizeWarning && (
@@ -11369,6 +10501,7 @@ export function TutoringView({ halfGroupDraftSession }) {
                     </section>
                   )}
 
+                <CooperativeRosterLegend />
                 <div className="cooperative-group-grid">
                   {visibleCooperativeGroups.map((group) => (
                     <article
@@ -11388,38 +10521,21 @@ export function TutoringView({ halfGroupDraftSession }) {
                             </small>
                           )}
                         </div>
-                        {group.analysis && !['positive', 'good'].includes(group.analysis.quality.tone) && (
-                          <span className="cooperative-review-flag">
-                            <AlertTriangle size={14} /> {group.analysis.quality.tone === 'danger' ? 'Revisió prioritària' : 'A revisar'}
-                          </span>
-                        )}
+                        <CooperativeGroupStatus group={group} />
                       </header>
 
                       <div className="cooperative-group-members">
-                        {group.members.map((member) => isEditingCooperativeGroups ? (
-                          <button
-                            aria-label={`Seleccionar ${formatCooperativeStudentName(member.student.name)} per moure a un altre grup`}
-                            aria-pressed={cooperativeEditDraft.studentId === member.student.id}
-                            className={`cooperative-member compact cooperative-member-quick-select ${cooperativeEditDraft.studentId === member.student.id ? 'quick-selected' : ''}`}
-                            disabled={group.members.length <= 2 || !canModifyCooperativeMember({
-                              group,
-                              lockedStudentIds: cooperativeLockedStudentIds,
-                              studentId: member.student.id,
-                            })}
-                            key={member.student.id}
-                            onClick={() => handleStartCooperativeQuickMove(member.student.id, group.id)}
-                            type="button"
-                          >
-                            {formatCooperativeStudentName(member.student.name)}
-                          </button>
-                        ) : (
-                          <span className="cooperative-roster-name" key={member.student.id}>
-                            {formatCooperativeStudentName(member.student.name)}
-                            {group.memberRoles?.[member.student.id] && (
-                              <small className="cooperative-roster-role"> · {group.memberRoles[member.student.id]}</small>
-                            )}
-                          </span>
-                        ))}
+                        {group.members.map((member) => <CooperativeMemberRow
+                          key={member.student.id}
+                          member={member}
+                          role={group.memberRoles?.[member.student.id]}
+                          editing={isEditingCooperativeGroups}
+                          selected={cooperativeEditDraft.studentId === member.student.id}
+                          disabled={group.members.length <= 2 || !canModifyCooperativeMember({
+                            group, lockedStudentIds: cooperativeLockedStudentIds, studentId: member.student.id,
+                          })}
+                          onSelect={() => handleStartCooperativeQuickMove(member.student.id, group.id)}
+                        />)}
                       </div>
                       {manualCooperativeBuild && !selectedCooperativeGroupSet && (
                         <div className="cooperative-manual-group-actions">
@@ -12996,88 +12112,93 @@ export function TutoringView({ halfGroupDraftSession }) {
 
       {activePanel === 'profile' && (
         <section className="tutorial-profile-panel" data-tour="tutoring-profile-panel">
-          <article className="tutoring-card">
-            <div>
-              <FileText size={24} />
-              <h2>Informes tutorials</h2>
+          <article className="tutorial-report-list-card">
+            <div className="tutorial-report-list-heading">
+              <h3>Fitxes individuals</h3>
+              <button type="button" className="secondary-action" disabled={!classStudents.length} onClick={() => setSemesterReportsOpen(true)}>
+                <FileDown aria-hidden="true" size={17} />Informe semestral per a la família
+              </button>
             </div>
-            <p>Revisa la síntesi de cada alumne, completa el comentari del tutor i prepara el PDF tutorial.</p>
-            <section className="semester-entry">
-              <div><h3>Informe semestral · Reunió amb la família</h3><p>Notes per competència, formatget, seguiment, vincles positius i acords amb signatures. Conserva versions per comparar semestres.</p></div>
-              <button type="button" className="primary-action" disabled={!classStudents.length} onClick={() => setSemesterReportsOpen(true)}><FileDown size={18} />Preparar informe semestral</button>
-            </section>
             <label className="tutorial-report-search">
               <Search size={17} />
               <input
                 onChange={(event) => setProfileSearch(event.target.value)}
-                placeholder="Cercar alumne..."
+                aria-label="Cercar un alumne per preparar l’informe"
+                placeholder="Cercar un alumne"
                 type="search"
                 value={profileSearch}
               />
             </label>
-            <div className="tutorial-profile-filter-tabs" aria-label="Filtre d’informes tutorials">
-              <button
-                className={profileFilter === 'priority' ? 'active' : ''}
-                onClick={() => setProfileFilter('priority')}
-                type="button"
-              >
-                Prioritaris
-              </button>
-              <button
-                className={profileFilter === 'not-developed' ? 'active' : ''}
-                onClick={() => setProfileFilter('not-developed')}
-                type="button"
-              >
-                No assolides
-              </button>
-              <button
-                className={profileFilter === 'tracking' ? 'active' : ''}
-                onClick={() => setProfileFilter('tracking')}
-                type="button"
-              >
-                Seguiment
-              </button>
-              <button
-                className={profileFilter === 'all' ? 'active' : ''}
-                onClick={() => setProfileFilter('all')}
-                type="button"
-              >
-                Tots
-              </button>
-            </div>
-            <div className="tutorial-profile-scope-filters">
-              <label>
-                Àrea
-                <select
-                  onChange={(event) => {
-                    setProfileAreaFilter(event.target.value)
-                    setProfileSubjectFilter('all')
-                  }}
-                  value={profileAreaFilter}
+            <details className="tutorial-report-list-filters">
+              <summary>Filtres de la llista{(profileFilter !== 'all' || profileAreaFilter !== 'all' || profileSubjectFilter !== 'all') && ' · actius'}</summary>
+              <div className="tutorial-profile-filter-tabs" aria-label="Filtre d’informes tutorials">
+                <button
+                  aria-pressed={profileFilter === 'priority'}
+                  className={profileFilter === 'priority' ? 'active' : ''}
+                  onClick={() => setProfileFilter('priority')}
+                  type="button"
                 >
-                  <option value="all">Totes les àrees</option>
-                  {SUBJECT_AREAS.filter((area) => area.id !== 'tutorial').map((area) => (
-                    <option key={area.id} value={area.id}>
-                      {area.name}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label>
-                Assignatura
-                <select
-                  onChange={(event) => setProfileSubjectFilter(event.target.value)}
-                  value={profileSubjectFilter}
+                  Prioritaris
+                </button>
+                <button
+                  aria-pressed={profileFilter === 'not-developed'}
+                  className={profileFilter === 'not-developed' ? 'active' : ''}
+                  onClick={() => setProfileFilter('not-developed')}
+                  type="button"
                 >
-                  <option value="all">Totes les assignatures</option>
-                  {profileSubjectOptions.map((item) => (
-                    <option key={item.subject} value={item.subject}>
-                      {item.subject}
-                    </option>
-                  ))}
-                </select>
-              </label>
-            </div>
+                  No assolides
+                </button>
+                <button
+                  aria-pressed={profileFilter === 'tracking'}
+                  className={profileFilter === 'tracking' ? 'active' : ''}
+                  onClick={() => setProfileFilter('tracking')}
+                  type="button"
+                >
+                  Seguiment
+                </button>
+                <button
+                  aria-pressed={profileFilter === 'all'}
+                  className={profileFilter === 'all' ? 'active' : ''}
+                  onClick={() => setProfileFilter('all')}
+                  type="button"
+                >
+                  Tots
+                </button>
+              </div>
+              <div className="tutorial-profile-scope-filters">
+                <label>
+                  Àrea
+                  <select
+                    onChange={(event) => {
+                      setProfileAreaFilter(event.target.value)
+                      setProfileSubjectFilter('all')
+                    }}
+                    value={profileAreaFilter}
+                  >
+                    <option value="all">Totes les àrees</option>
+                    {SUBJECT_AREAS.filter((area) => area.id !== 'tutorial').map((area) => (
+                      <option key={area.id} value={area.id}>
+                        {area.name}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label>
+                  Assignatura
+                  <select
+                    onChange={(event) => setProfileSubjectFilter(event.target.value)}
+                    value={profileSubjectFilter}
+                  >
+                    <option value="all">Totes les assignatures</option>
+                    {profileSubjectOptions.map((item) => (
+                      <option key={item.subject} value={item.subject}>
+                        {item.subject}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              </div>
+            </details>
             {tutorialSummary.studentProfiles.length === 0 ? (
               <div className="empty-state compact">Afegeix alumnes per començar a preparar informes tutorials.</div>
             ) : (
@@ -13099,8 +12220,9 @@ export function TutoringView({ halfGroupDraftSession }) {
           <section className="tutoring-card tutorial-planning-empty">
             <BookOpenText size={26} />
             <div>
-              <h2>Classe de tutoria</h2>
-              <p>Comparteix primer aquesta tutoria amb la cotutora per crear una programació comuna.</p>
+              <h2>Preparar la programació compartida</h2>
+              <p>Convida un cotutor per crear l’espai on planificareu les sessions i les unitats.</p>
+              <button className="tutoring-inline-action" type="button" onClick={() => setActivePanel('coordination')}>Convidar un cotutor</button>
             </div>
           </section>
         )
@@ -13124,8 +12246,43 @@ export function TutoringView({ halfGroupDraftSession }) {
         />
       )}
 
+      {activePanel === 'tracking' && trackingAnnotation?.classId === activeClassId && (
+        <TutorialTrackingAnnotationEditor
+          key={`${activeClassId}-${trackingAnnotation.studentId}`}
+          students={classStudents}
+          studentId={trackingAnnotation.studentId}
+          today={getAbsenceTimeParts().date}
+          onSave={payload => addTutorialRecord({ ...payload, classId: activeClassId })}
+          onClose={() => setTrackingAnnotation(null)}
+        />
+      )}
       {selectedTutorialRecordRow && (
-        <TutorialRecordStudentModal
+        <TutorialTrackingStudentDetail
+          key={`${selectedTutorialRecordRow.student.id}-${focusedTrackingRecordId}`}
+          onModified={studentId => {
+            setSelectedTutorialRecordStudentId('')
+            if (modifiedCompetencyRows.some(row => row.student.id === studentId)) setSelectedModifiedStudentId(studentId)
+            else openModifiedCompetencyConfig(studentId)
+          }}
+          onExemptions={studentId => {
+            setSelectedTutorialRecordStudentId('')
+            if (exemptionRows.some(row => row.student.id === studentId)) setSelectedExemptionStudentId(studentId)
+            else openExemptionConfig(studentId)
+          }}
+          onReport={studentId => {
+            setSelectedTutorialRecordStudentId('')
+            setSelectedTutorialProfileId(studentId)
+          }}
+          focusRecordId={focusedTrackingRecordId}
+          onAnnotate={openTrackingAnnotation}
+          onDoip={studentId => {
+            setSelectedTutorialRecordStudentId('')
+            setDoipDraft('')
+            setDoipMeasures('')
+            setDoipDate(getTodayDateInput())
+            setDoipError('')
+            setSelectedDoipStudentId(studentId)
+          }}
           onClose={() => setSelectedTutorialRecordStudentId('')}
           onDelete={deleteTutorialRecord}
           onUpdate={updateTutorialRecord}

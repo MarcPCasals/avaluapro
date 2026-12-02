@@ -7,6 +7,20 @@ function average(values) {
   return cleanValues.reduce((total, value) => total + value, 0) / cleanValues.length
 }
 
+export const COOPERATIVE_PERFORMANCE = {
+  alt: { tone: 'high', short: 'Alt', label: 'Rendiment alt' },
+  'mitjà': { tone: 'middle', short: 'Mitjà', label: 'Rendiment mitjà' },
+  baix: { tone: 'low', short: 'Reforç', label: 'Necessita reforç' },
+  'sense-dades': { tone: 'unknown', short: 'Sense dades', label: 'Sense dades acadèmiques' },
+}
+
+export function hasCooperativeEvidence(group) {
+  return group.members.some(member =>
+    (COOPERATIVE_PERFORMANCE[member.performanceLevel] && member.performanceLevel !== 'sense-dades') ||
+    member.relationCount > 0 || member.priorityScore > 0 || member.isStar || member.isConflict)
+    || [group.workRelations, group.socialRelations, group.avoidRelations].some(rows => rows?.length)
+}
+
 const COOPERATIVE_STRATEGY_META = {
   balanced: {
     label: 'Equilibri general',
@@ -55,7 +69,7 @@ export function createCooperativeSociometricHelpers({
         ? 'alt'
         : profile.averageScore > 0 && profile.averageScore <= 2
           ? 'baix'
-          : 'mitjà'
+          : profile.averageScore > 0 ? 'mitjà' : 'sense-dades'
     const runtimeMeta = getSociometricRuntimeMeta({
       academicRisk,
       isStar: Boolean(roleRow?.star),
@@ -68,19 +82,14 @@ export function createCooperativeSociometricHelpers({
     const pedagogicalLabels = [
       {
         id: `performance-${performanceLevel}`,
-        label:
-          performanceLevel === 'alt'
-            ? 'Rendiment alt'
-            : performanceLevel === 'baix'
-              ? 'Necessita reforç'
-              : 'Rendiment mitjà',
-        tone: performanceLevel === 'alt' ? 'positive' : performanceLevel === 'baix' ? 'danger' : 'warning',
+        label: COOPERATIVE_PERFORMANCE[performanceLevel].label,
+        tone: { alt: 'positive', 'mitjà': 'warning', baix: 'danger', 'sense-dades': 'neutral' }[performanceLevel],
       },
     ]
     if (priorityScore >= 4) {
       pedagogicalLabels.push({ id: 'priority', label: 'Seguiment prioritari', tone: 'danger' })
     }
-    if (runtimeMeta.isSociometricVulnerable) {
+    if (runtimeMeta.isSociometricVulnerable && (relationRow?.total > 0 || academicRisk || priorityScore > 0)) {
       pedagogicalLabels.push({ id: 'vulnerable', label: 'Vulnerabilitat relacional', tone: 'warning' })
     }
     if (profile.usedAntecedents) {
@@ -271,6 +280,7 @@ export function createCooperativeSociometricHelpers({
   }
 
   function enrichCooperativeGroups(groups, relations) {
+    const relatedStudentIds = new Set(relations.flatMap(relation => [relation.sourceStudentId, relation.targetStudentId]))
     return groups.map((group) => {
       const avoidRelations = []
       const socialRelations = []
@@ -328,6 +338,7 @@ export function createCooperativeSociometricHelpers({
       }
 
       group.members.forEach((member) => {
+        if (!relatedStudentIds.has(member.student.id) && !member.relationCount) return
         const hasPositivePeer = group.members.some((otherMember) => {
           if (otherMember.student.id === member.student.id) return false
           const pairSummary = summarizeCooperativePair(relations, member.student.id, otherMember.student.id)
@@ -366,14 +377,15 @@ export function createCooperativeSociometricHelpers({
         (group.members.length >= 3 && workRelations.length === 0 ? 5 : 0) +
         (priorityMembers.length >= 3 ? 8 : 0) +
         (starMembers.length >= 3 ? 6 : 0)
-      const score = Math.max(0, Math.min(100, 100 - scorePenalty))
-      const quality = getCooperativeQuality(score)
+      const hasEvidence = hasCooperativeEvidence({ ...group, workRelations, socialRelations, avoidRelations })
+      const score = hasEvidence ? Math.max(0, Math.min(100, 100 - scorePenalty)) : null
+      const quality = hasEvidence ? getCooperativeQuality(score) : { label: 'Sense valoració', tone: 'neutral' }
       const strengths = []
       if (avoidRelations.length === 0) strengths.push('No hi ha incompatibilitats registrades dins del grup.')
       if (workRelations.length > 0) {
         strengths.push(`${workRelations.length} vincle${workRelations.length === 1 ? '' : 's'} de treball útil${workRelations.length === 1 ? '' : 's'}.`)
       }
-      if (vulnerableMembers.length > 0 && alerts.every((alert) => !alert.text.includes('suport clar'))) {
+      if (supportiveRelations.length > 0 && vulnerableMembers.length > 0 && alerts.every((alert) => !alert.text.includes('suport clar'))) {
         strengths.push('Els perfils vulnerables tenen algun suport clar dins del grup.')
       }
       if (highPerformanceCount > 0 && lowPerformanceCount > 0) {
@@ -423,8 +435,8 @@ export function createCooperativeSociometricHelpers({
           risks: alerts.map((alert) => alert.text),
           score,
           sizeDifference,
-          strengths,
-          summary,
+          strengths: hasEvidence ? strengths : [],
+          summary: hasEvidence ? summary : 'Encara no hi ha dades per valorar aquest equip.',
           targetGroupSize,
         },
         alerts,
@@ -571,8 +583,8 @@ export function createCooperativeSociometricHelpers({
       })
     })
 
-    const score = Math.max(0, Math.min(100, baseScore - Math.max(0, sizeSpread - 1) * 5))
-    const quality = getCooperativeQuality(score)
+    const score = groupScores.length ? Math.max(0, Math.min(100, baseScore - Math.max(0, sizeSpread - 1) * 5)) : null
+    const quality = score === null ? { label: 'Sense valoració', tone: 'neutral' } : getCooperativeQuality(score)
     const limitations = []
     if (incompatibilityCount > 0) {
       limitations.push(`${incompatibilityCount} incompatibilitat${incompatibilityCount === 1 ? '' : 's'} dins dels grups.`)
@@ -586,7 +598,7 @@ export function createCooperativeSociometricHelpers({
     }
 
     const summary =
-      criticalGroups.length > 0
+      score === null ? 'Encara no hi ha dades per valorar els equips.' : criticalGroups.length > 0
         ? `La proposta necessita canvis: ${criticalGroups.length} grup${criticalGroups.length === 1 ? '' : 's'} presenta risc crític.`
         : reviewGroups.length > 0
           ? `La proposta és utilitzable, però convé revisar ${reviewGroups.length} grup${reviewGroups.length === 1 ? '' : 's'}.`

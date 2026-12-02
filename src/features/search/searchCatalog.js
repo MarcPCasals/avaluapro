@@ -1,6 +1,6 @@
 // Cada entrada declara una destinació real. La cerca no executa cap acció de desar o eliminar.
 const feature = (id, label, path, aliases, target, options = {}) => ({ id, label, path, aliases, target, ...options })
-const tutoring = (id, label, panel, aliases, target = {}, options = {}) => feature(id, label, `Tutoria → ${panel === 'tracking' ? 'Seguiment tutorial' : panel === 'relationships' ? 'Relacions del grup' : label}`, aliases, { mode: 'tutoring', panel, ...target }, { tutoring: true, ...options })
+const tutoring = (id, label, panel, aliases, target = {}, options = {}) => feature(id, label, `Tutoria → ${panel === 'tracking' ? 'Seguiment tutorial' : panel === 'relationships' ? 'Relacions i grups' : label}`, aliases, { mode: 'tutoring', panel, ...target }, { tutoring: true, ...options })
 
 export const SEARCH_FEATURES = [
   feature('evaluation', 'Avaluació', 'Avaluació', 'notes qualificacions criteris competencies evidencies', { mode: 'evaluation' }, { student: true }),
@@ -17,7 +17,7 @@ export const SEARCH_FEATURES = [
   feature('analytics', 'Estadístiques globals', 'Estadístiques globals', 'estadistiques analisi grafics rendiment constancia absencies comportament', { mode: 'analytics' }),
   tutoring('tutoring', 'Avaluació tutorial', 'evaluation', 'tutoria balanc diagnosi notes'),
   tutoring('tutorial-records', 'Registre tutorial', 'tracking', 'registre entrevista entrevistes familia contacte anotacio seguiment tutorial', { action: 'registry', anchor: 'tutorial-registry' }, { student: true }),
-  tutoring('new-annotation', 'Nova anotació tutorial', 'tracking', 'nova anotacio entrevista familia registrar', { action: 'new-annotation', anchor: 'tutorial-new-annotation' }),
+  tutoring('new-annotation', 'Nova anotació tutorial', 'tracking', 'nova anotacio entrevista familia registrar', { action: 'new-annotation', anchor: 'tutorial-new-annotation' }, { student: true }),
   tutoring('doip', 'DOIPs', 'tracking', 'doip doips deuip deuips doib doibs preguntes respostes equip educatiu', { action: 'doip', anchor: 'tutoring-doip-card' }, { student: true }),
   tutoring('modified', 'Competències modificades', 'tracking', 'competencies modificades adaptacions modificacions', { action: 'modified', anchor: 'tutoring-modified-card' }, { student: true }),
   tutoring('exemptions', 'Exempcions i balanç modificat', 'tracking', 'exempcions exemptes exempta balanc modificat', { action: 'exemptions', anchor: 'tutoring-exemptions-card' }, { student: true }),

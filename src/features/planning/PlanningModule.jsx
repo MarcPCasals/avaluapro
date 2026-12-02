@@ -707,11 +707,11 @@ export default function PlanningModule({ embedded = false, tutorialContext: forc
   return (
     <section className={`planning-screen ${embedded ? 'planning-screen-embedded' : ''}`} data-app-module="planning">
       <header className="planning-topbar">
-        <div className="planning-title-lockup">
+        {!embedded && <div className="planning-title-lockup">
           <span><BookOpenText size={23} /></span>
           <div><p>Planificació pedagògica</p><h1>Programació</h1></div>
-        </div>
-        {activeClass && (
+        </div>}
+        {activeClass && !embedded && (
           <div className="planning-class-context">
             <span style={{ background: isTutorialPlanning ? '#7c3aed' : activeClass.color }} />
             <div>

@@ -4,7 +4,8 @@ import { isTutoringClass } from './searchCatalog.js'
 export function validateSearchTarget(state, target) {
   const group = target.classId && state.classes.find(item => item.id === target.classId)
   if (target.classId && !group) throw new Error('Aquesta classe ja no està disponible. Torna a cercar.')
-  if (target.studentId && !state.students.some(item => item.id === target.studentId && item.classId === target.classId)) {
+  const rosterClassId = target.mode === 'tutoring' && isTutoringClass(group) ? group.tutorialLinkedClassId || group.id : target.classId
+  if (target.studentId && !state.students.some(item => item.id === target.studentId && item.classId === rosterClassId)) {
     throw new Error('Aquest alumne ja no està disponible en aquesta classe. Torna a cercar.')
   }
   if (target.mode === 'tutoring' && !isTutoringClass(group)) throw new Error('Selecciona un grup de tutoria per obrir aquest apartat.')

@@ -338,9 +338,7 @@ export function TutoringCoordinationPanel({ activeClass, students = [] }) {
   if (!spaceId) {
     return (
       <section className="tutoring-coordination-empty">
-        <MessageCircle size={30} />
-        <h2>Coordinació amb el cotutor</h2>
-        <p>Comparteix primer aquesta tutoria amb el cotutor. Quan accepti, aquí tindreu la conversa i els pendents comuns.</p>
+        <p>Quan el cotutor accepti la invitació, aquí veureu els missatges i els recordatoris compartits.</p>
       </section>
     )
   }
@@ -357,79 +355,83 @@ export function TutoringCoordinationPanel({ activeClass, students = [] }) {
       )}
       {notice && <div className="coordination-notice" role="status"><Check size={16} /> {notice}</div>}
 
-      <form className="coordination-composer" onSubmit={handleSubmit}>
-        <div className="coordination-composer-heading">
-          <strong>Escriu al cotutor</strong>
-          <div className="coordination-kind-switch" aria-label="Tipus d’informació">
-            <button className={kind === 'message' ? 'active' : ''} onClick={() => setKind('message')} type="button">
-              <MessageCircle size={15} /> Missatge
-            </button>
-            <button className={kind === 'urgent' ? 'active urgent' : ''} onClick={() => setKind('urgent')} type="button">
-              <AlertTriangle size={15} /> Urgent
-            </button>
-            <button className={kind === 'reminder' ? 'active reminder' : ''} onClick={() => setKind('reminder')} type="button">
-              <BellRing size={15} /> Recordatori
-            </button>
+      <details className="coordination-new">
+        <summary>Escriure un missatge o recordatori</summary>
+        <form className="coordination-composer" onSubmit={handleSubmit}>
+          <div className="coordination-composer-heading">
+            <div className="coordination-kind-switch" role="group" aria-label="Tipus d’informació">
+              <button aria-pressed={kind === 'message'} className={kind === 'message' ? 'active' : ''} onClick={() => setKind('message')} type="button">
+                <MessageCircle size={15} /> Missatge
+              </button>
+              <button aria-pressed={kind === 'urgent'} className={kind === 'urgent' ? 'active urgent' : ''} onClick={() => setKind('urgent')} type="button">
+                <AlertTriangle size={15} /> Urgent
+              </button>
+              <button aria-pressed={kind === 'reminder'} className={kind === 'reminder' ? 'active reminder' : ''} onClick={() => setKind('reminder')} type="button">
+                <BellRing size={15} /> Recordatori
+              </button>
+            </div>
           </div>
-        </div>
-        <textarea
-          maxLength={1600}
-          onChange={(event) => setText(event.target.value)}
-          placeholder={kind === 'reminder' ? 'Què heu de tenir present o fer?' : 'Escriu una informació per al cotutor…'}
-          rows={3}
-          value={text}
-        />
-        <div className="coordination-composer-options">
-          <StudentAutocomplete
-            inputId="coordination-composer"
-            key={studentId || 'empty'}
-            onChange={setStudentId}
-            students={students}
-            value={studentId}
+          <textarea
+            aria-label="Text del missatge o recordatori"
+            maxLength={1600}
+            onChange={(event) => setText(event.target.value)}
+            placeholder={kind === 'reminder' ? 'Què heu de tenir present o fer?' : 'Escriu una informació per al cotutor…'}
+            rows={3}
+            value={text}
           />
-          {kind === 'reminder' && (
-            <>
-              <label>
-                Responsable
-                <select onChange={(event) => setAssigneeUid(event.target.value)} value={assigneeUid}>
-                  <option value="all">Tots dos</option>
-                  {members.map((member) => (
-                    <option key={member.uid} value={member.uid}>{getMemberLabel(member, cloud.user)}</option>
-                  ))}
-                </select>
-              </label>
-              <label>
-                Data i hora compartida
-                <input onChange={(event) => setDueAt(event.target.value)} type="datetime-local" value={dueAt} />
-                <small>Apareixerà al calendari dels dos tutors.</small>
-              </label>
-            </>
-          )}
-          <button className="primary-action coordination-send" disabled={busy || !text.trim()} type="submit" value="send">
-            <Send size={16} /> {busy ? 'Guardant…' : kind === 'reminder' ? 'Afegir recordatori' : 'Enviar'}
-          </button>
-          {kind !== 'reminder' && (
-            <button
-              className="secondary-action coordination-send-register"
-              disabled={busy || !text.trim() || !studentId}
-              title={!studentId ? 'Selecciona primer un alumne de les propostes' : 'Enviar i desar al seguiment tutorial'}
-              type="submit"
-              value="send-and-register"
-            >
-              <BookOpenCheck size={16} /> Enviar i registrar
+          <div className="coordination-composer-options">
+            <StudentAutocomplete
+              inputId="coordination-composer"
+              key={studentId || 'empty'}
+              onChange={setStudentId}
+              students={students}
+              value={studentId}
+            />
+            {kind === 'reminder' && (
+              <>
+                <label>
+                  Responsable
+                  <select onChange={(event) => setAssigneeUid(event.target.value)} value={assigneeUid}>
+                    <option value="all">Tots dos</option>
+                    {members.map((member) => (
+                      <option key={member.uid} value={member.uid}>{getMemberLabel(member, cloud.user)}</option>
+                    ))}
+                  </select>
+                </label>
+                <label>
+                  Data i hora compartida
+                  <input onChange={(event) => setDueAt(event.target.value)} type="datetime-local" value={dueAt} />
+                  <small>Apareixerà al calendari dels dos tutors.</small>
+                </label>
+              </>
+            )}
+            <button className="primary-action coordination-send" disabled={busy || !text.trim()} type="submit" value="send">
+              <Send size={16} /> {busy ? 'Guardant…' : kind === 'reminder' ? 'Afegir recordatori' : 'Enviar'}
             </button>
-          )}
-        </div>
-      </form>
+            {kind !== 'reminder' && (
+              <button
+                className="secondary-action coordination-send-register"
+                disabled={busy || !text.trim() || !studentId}
+                title={!studentId ? 'Selecciona primer un alumne de les propostes' : 'Enviar i desar al seguiment tutorial'}
+                type="submit"
+                value="send-and-register"
+              >
+                <BookOpenCheck size={16} /> Enviar i registrar
+              </button>
+            )}
+          </div>
+        </form>
+      </details>
 
       <nav className="coordination-view-switch" aria-label="Organització dels missatges">
-        <button className={view === 'inbox' ? 'active' : ''} onClick={() => setView('inbox')} type="button">
+        <button aria-pressed={view === 'inbox'} className={view === 'inbox' ? 'active' : ''} onClick={() => setView('inbox')} type="button">
           <Inbox size={16} /> Safata <span>{messageItems.length}</span>
         </button>
-        <button className={view === 'students' ? 'active' : ''} onClick={() => setView('students')} type="button">
+        <button aria-pressed={view === 'students'} className={view === 'students' ? 'active' : ''} onClick={() => setView('students')} type="button">
           <UserRound size={16} /> Per alumne <span>{studentGroups.filter((group) => group.studentId).length}</span>
         </button>
         <button
+          aria-pressed={view === 'urgent'}
           className={`urgent ${view === 'urgent' ? 'active' : ''}`}
           onClick={() => setView('urgent')}
           type="button"

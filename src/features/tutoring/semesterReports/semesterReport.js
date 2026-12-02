@@ -208,6 +208,24 @@ export function compareSemesterReports(previous, current) {
   return { previousId: previous.id, previousLabel: `${previous.semester}r semestre · ${previous.moment === 'end' ? 'Tancament' : 'Seguiment'} · ${reportDateLabel(previous.endDate)}`, distribution: gradeDistribution(previous.academics.filter(row => currentKeys.has(row.key))), rows, improved: rows.filter(row => row.status === 'Millora').length, stable: rows.filter(row => row.status === 'Es manté').length, declined: rows.filter(row => row.status === 'Baixa').length,
     tracking: previous.tracking, social: previous.social, agreements: previous.agreements || '' }
 }
+export function buildSemesterAudienceReports({ data, tutorialClass, people, config, commonContent, individualContent, tutors }) {
+  return people.map(person => {
+    const personal = individualContent[person.id]
+    const { topicRows, ...fields } = { ...config, ...commonContent, ...personal }
+    return buildSemesterReport({
+      data,
+      student: person,
+      tutorialClass,
+      config: {
+        ...fields,
+        meetingTopics: topicRows ? topicRows.map(row => row.text) : config.meetingTopics,
+        selectedRecordIds: personal?.selectedRecordIds || [],
+        tutors,
+      },
+    })
+  })
+}
+
 export function buildSemesterReport({ data, student, tutorialClass, config, id = '', savedAt = new Date().toISOString() }) {
   validateReportConfig(config)
   if (!student?.id || !tutorialClass?.id) throw new Error('Selecciona un alumne i una tutoria.')

@@ -96,3 +96,30 @@
   .tutoring-view.organizing-class .tutoring-tool-header { gap: 8px; padding: 10px; }
   .tutoring-tool-actions { width: 100%; }
 }
+
+.tutoring-view-switch {
+  display: inline-flex;
+  flex-wrap: wrap;
+  max-width: 100%;
+  align-self: start;
+  justify-self: start;
+  gap: 2px;
+  padding: 3px;
+  border: 1px solid #cbd9da;
+  border-radius: 10px;
+  background: #f2f6f6;
+}
+.tutoring-view-switch button {
+  min-height: 44px;
+  padding: 7px 14px;
+  border: 1px solid transparent;
+  border-radius: 7px;
+  background: transparent;
+  color: #344b52;
+  font: inherit;
+  font-size: .9rem;
+  font-weight: 650;
+  cursor: pointer;
+}
+.tutoring-view-switch button[aria-pressed="true"] { background: #fff; border-color: #9cbcb6; color: #11584e; }
+.tutoring-view-switch button:focus-visible { outline: 3px solid #17645d; outline-offset: 2px; }

@@ -1630,6 +1630,11 @@ tbody tr:hover {
   font-weight: 850;
 }
 
+.assistance-sociometry-table button [data-unknown],
+.assistance-sociometry-preview dd[data-unknown] {
+  color: #475569;
+}
+
 .assistance-sociometry-table button small {
   grid-column: 1 / -1;
   color: #64748b;
@@ -2294,3 +2299,7 @@ tbody tr:hover {
     padding-left: 4px;
   }
 }
+.assistance-panel > .tutoring-sections-menu { margin-top: 12px; }
+.assistance-cooperative-main > .cooperative-roster-legend { margin-bottom: 10px; }
+.safe-cooperative-members > span { display: block; padding: 0; border: 0; border-radius: 0; background: transparent; }
+.assistance-tutoring-layout > .tutoring-tool-header { grid-column: 1 / -1; }

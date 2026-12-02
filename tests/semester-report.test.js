@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { semesterFixture as fixture } from '../assistencia/src/semesterReportsSynthetic.js'
-import { buildSemesterReport, compareSemesterReports, defaultReportConfig, findPreviousSemesterReport, gradeDistribution, reportAreaProfile, getSemesterReportTutors, prepareSemesterReportVersion, validateReportConfig } from '../src/features/tutoring/semesterReports/semesterReport.js'
+import { buildSemesterAudienceReports, buildSemesterReport, compareSemesterReports, defaultReportConfig, findPreviousSemesterReport, gradeDistribution, reportAreaProfile, getSemesterReportTutors, prepareSemesterReportVersion, validateReportConfig } from '../src/features/tutoring/semesterReports/semesterReport.js'
 import { compactReportContent, compactReportLayout, createSemesterReportsPdf } from '../src/features/tutoring/semesterReports/semesterReportPdf.js'
 const config = { ...defaultReportConfig(new Date('2026-11-29T12:00:00Z')), tutors: 'Tutors ficticis', selectedRecordIds: ['r1', 'r4'] }
 const make = (data = fixture, overrides = {}) => buildSemesterReport({ data, student: data.students[0], tutorialClass: data.classes[0], config: { ...config, ...overrides }, savedAt: '2026-11-29T12:00:00Z' })
@@ -232,4 +232,20 @@ test('els punts de reunió es guarden per files i les versions anteriors conserv
   assert.doesNotMatch(pages[4].join('\n'), /Punts a tractar/)
   assert.ok(compactReportLayout(saved).writingTop < 240)
   assert.throws(() => compactReportLayout({ ...saved, meetingTopics: Array(50).fill('Punt') }), /una pàgina/)
+})
+
+test('els informes de tot el grup apliquen els textos comuns i reserven les evidències i les adaptacions a cada família', () => {
+  const [first, second] = fixture.students
+  const drafts = buildSemesterAudienceReports({
+    data: fixture, tutorialClass: fixture.classes[0], people: [first, second], config,
+    tutors: 'Tutoria fictícia',
+    commonContent: { comment: 'Text per al grup', topicRows: [{ text: 'Tema comú' }] },
+    individualContent: { [first.id]: { comment: 'Text individual', topicRows: [], selectedRecordIds: ['r1'] } },
+  })
+  assert.equal(drafts[0].comment, 'Text individual')
+  assert.deepEqual(drafts[0].meetingTopics, [])
+  assert.deepEqual(drafts[0].tracking.evidence.map(item => item.id), ['r1'])
+  assert.equal(drafts[1].comment, 'Text per al grup')
+  assert.deepEqual(drafts[1].meetingTopics, ['Tema comú'])
+  assert.deepEqual(drafts[1].tracking.evidence, [])
 })

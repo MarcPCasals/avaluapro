@@ -1,3 +1,5 @@
+import { CooperativeMemberRow, CooperativeGroupStatus } from './CooperativeRosterSignals'
+
 export function CooperativeGroupGrid({
   groups = [],
   onSelectGroup,
@@ -21,13 +23,12 @@ export function CooperativeGroupGrid({
                 <span>{group.name}</span>
                 <strong>{group.members.length} alumnes</strong>
               </div>
-              <em>{group.status}</em>
+              <CooperativeGroupStatus group={group} />
             </header>
             <div className="safe-cooperative-members">
               {group.members.map((member) => (
                 <span data-cooperative-student={member.student.id} key={member.student.id}>
-                  <strong>{member.student.name}</strong>
-                  <small>{member.category}</small>
+                  <CooperativeMemberRow member={member} role={group.memberRoles?.[member.student.id]} />
                 </span>
               ))}
             </div>

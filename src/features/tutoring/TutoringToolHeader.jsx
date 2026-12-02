@@ -4,7 +4,7 @@ import './tutoringOrganization.css'
 export function TutoringToolHeader({ title, classLabel, status, onBack, children, className = '' }) {
   return (
     <header className={`tutoring-tool-header ${className}`.trim()}>
-      <button className="tutoring-tool-back" onClick={onBack} type="button" aria-label="Tornar a Tutoria">
+      <button className="tutoring-tool-back" data-tour="tutoring-back" onClick={onBack} type="button" aria-label="Tornar a Tutoria">
         <ArrowLeft aria-hidden="true" size={18} />
         Tutoria
       </button>

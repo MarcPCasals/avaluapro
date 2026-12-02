@@ -13,14 +13,13 @@ import {
   Lock,
   Pencil,
   Plus,
-  RefreshCw,
   RotateCcw,
   ShieldAlert,
   Sparkles,
   Trash2,
-  UserRoundCheck,
   UsersRound,
 } from 'lucide-react'
+import { StudentProfileResponsesView } from './StudentProfileResponsesView'
 import { Modal } from '../../components/Modal'
 import {
   createStudentProfileSurveyDocument,
@@ -481,7 +480,17 @@ function StudentProfileResponseModal({ onClose, onDelete, onReview, onSave, resp
   )
 }
 
-export function StudentProfileSurveyPanel({ activeClass, classStudents, cloud, onSyncFriendships }) {
+export function StudentProfileSurveyPanel(props) {
+  return <StudentProfileSurveyWorkspace key={`${props.activeClass?.id || ''}-${props.cloud.user?.uid || ''}`} {...props} />
+}
+
+function StudentProfileSurveyWorkspace({ activeClass, classStudents, cloud, onSyncFriendships }) {
+  const [view, setView] = useState('responses')
+  const [surveyLoad, setSurveyLoad] = useState('loading')
+  const [surveyRetry, setSurveyRetry] = useState(0)
+  const [failedResponseSurveyId, setFailedResponseSurveyId] = useState('')
+  const activeSurveyRef = useRef('')
+
   const [surveys, setSurveys] = useState([])
   const [selectedSurveyId, setSelectedSurveyId] = useState('')
   const [responses, setResponses] = useState([])
@@ -504,23 +513,8 @@ export function StudentProfileSurveyPanel({ activeClass, classStudents, cloud, o
   )
   const selectedSurvey = classSurveys.find((survey) => survey.id === selectedSurveyId) || classSurveys[0] || null
   const surveyStudents = selectedSurvey?.studentOptions?.length ? selectedSurvey.studentOptions : classStudents
-  const selectedResponse = responses.find((response) => response.id === selectedResponseId) || null
-  const responseByStudentId = useMemo(() => {
-    const next = new Map(responses.map((response) => [response.studentId, response]))
-    const studentsByName = new Map()
-    surveyStudents.forEach((student) => {
-      const nameKey = String(student.name || '').trim().toLocaleLowerCase('ca')
-      if (!nameKey) return
-      studentsByName.set(nameKey, studentsByName.has(nameKey) ? null : student)
-    })
-    responses.forEach((response) => {
-      if (next.has(response.studentId)) return
-      const nameKey = String(response.studentName || '').trim().toLocaleLowerCase('ca')
-      const matchingStudent = studentsByName.get(nameKey)
-      if (matchingStudent && !next.has(matchingStudent.id)) next.set(matchingStudent.id, response)
-    })
-    return next
-  }, [responses, surveyStudents])
+  const responsesReady = Boolean(selectedSurvey && loadedResponsesSurveyId === selectedSurvey.id)
+  const selectedResponse = responsesReady && responses.find(response => (response.id || response.studentId) === selectedResponseId)
   const isExpired = selectedSurvey?.expiresAtEpochMs && nowEpochMs >= selectedSurvey.expiresAtEpochMs
   const publicUrl = selectedSurvey
     ? `${window.location.origin}${import.meta.env.BASE_URL}?student-profile=${selectedSurvey.id}`
@@ -542,6 +536,8 @@ export function StudentProfileSurveyPanel({ activeClass, classStudents, cloud, o
       return []
     }
     const nextResponses = await listStudentProfileSurveyResponses(surveyId)
+    if (activeSurveyRef.current !== surveyId) return nextResponses
+    setFailedResponseSurveyId('')
     setResponses(nextResponses)
     setLoadedResponsesSurveyId(surveyId)
     return nextResponses
@@ -553,31 +549,46 @@ export function StudentProfileSurveyPanel({ activeClass, classStudents, cloud, o
     listStudentProfileSurveysForUser(cloud.user.uid)
       .then((nextSurveys) => {
         if (cancelled) return
+        setSurveyLoad('ready')
         setNowEpochMs(Date.now())
         setSurveys(nextSurveys)
         const nextClassSurveys = nextSurveys.filter((survey) => surveyClassIds.includes(survey.classId))
         setSelectedSurveyId((current) => nextClassSurveys.some((survey) => survey.id === current) ? current : nextClassSurveys[0]?.id || '')
       })
       .catch((error) => {
-        if (!cancelled) setMessage(error.message || 'No s’han pogut carregar els formularis tutorials.')
+        if (!cancelled) {
+          setSurveyLoad('failed')
+          setMessage(error.message || 'No s’han pogut carregar els formularis tutorials.')
+        }
       })
     return () => {
       cancelled = true
     }
-  }, [cloud.user?.uid, surveyClassIds])
+  }, [cloud.user?.uid, surveyClassIds, surveyRetry])
 
   useEffect(() => {
     if (!selectedSurvey?.id || !cloud.user?.uid) return undefined
     const surveyId = selectedSurvey.id
-    return subscribeWithSingleTabLeader({
-      onError: (error) => setMessage(error.message || 'No s’han pogut carregar les respostes.'),
+    activeSurveyRef.current = surveyId
+    const unsubscribe = subscribeWithSingleTabLeader({
+      onError: error => {
+        if (activeSurveyRef.current !== surveyId) return
+        setFailedResponseSurveyId(surveyId)
+        setMessage(error.message || 'No s’han pogut carregar les respostes.')
+      },
       onPayload: (nextResponses) => {
+        if (activeSurveyRef.current !== surveyId) return
+        setFailedResponseSurveyId('')
         setResponses(nextResponses)
         setLoadedResponsesSurveyId(surveyId)
       },
       scope: `student-profile-responses:${cloud.user.uid}:${surveyId}`,
       start: ({ emit, fail }) => subscribeToStudentProfileSurveyResponses(surveyId, emit, fail),
     })
+    return () => {
+      activeSurveyRef.current = ''
+      unsubscribe()
+    }
   }, [cloud.user?.uid, selectedSurvey?.id])
 
   useEffect(() => {
@@ -765,46 +776,68 @@ export function StudentProfileSurveyPanel({ activeClass, classStudents, cloud, o
 
   return (
     <section className="student-profile-survey-panel">
-      <header className="student-profile-manager-header">
-        <div>
-          <span className="section-kicker"><ClipboardList size={17} />Fitxa personal de l’alumnat</span>
-          <h2>Formulari tutorial</h2>
-          <p>Crea un únic enllaç per al grup. Cada alumne tria el seu nom i la resposta queda vinculada a la seva fitxa.</p>
-        </div>
+      <nav className="tutoring-view-switch" aria-label="Vistes de dades de l’alumnat">
+        {[['responses', 'Respostes'], ['portrait', 'Retrat del grup'], ['manage', 'Gestionar formulari']].map(([id, label]) =>
+          <button key={id} type="button" aria-pressed={view === id} onClick={() => setView(id)}>{label}</button>)}
+      </nav>
+      {message && <div role="status" className="student-profile-manager-message"><AlertTriangle size={18} />{message}</div>}
+      {selectedSurvey && view !== 'manage' && <p className="student-profile-survey-context">Formulari {selectedSurvey.academicYear} · {formatDate(selectedSurvey.createdAt)}</p>}
+      {view === 'manage' && <>
         <button className="primary-action" disabled={!cloud.user || classStudents.length === 0 || busy === 'create'} onClick={handleCreate} type="button">
           {busy === 'create' ? <Loader2 className="spin-icon" size={17} /> : <Plus size={17} />}Crear formulari
         </button>
-      </header>
-
-      {message && <div className="student-profile-manager-message"><AlertTriangle size={18} />{message}</div>}
-
-      {classSurveys.length > 0 && (
-        <label className="student-profile-survey-selector">
-          Historial de formularis
-          <select
-            onChange={(event) => {
-              setResponses([])
-              setLoadedResponsesSurveyId('')
-              setSociogramStatus(null)
-              setSelectedSurveyId(event.target.value)
-            }}
-            value={selectedSurvey?.id || ''}
-          >
-            {classSurveys.map((survey) => <option key={survey.id} value={survey.id}>{survey.academicYear} · {formatDate(survey.createdAt)} · {survey.status === 'active' && nowEpochMs < survey.expiresAtEpochMs ? 'Actiu' : 'Tancat'}</option>)}
-          </select>
-        </label>
-      )}
-
-      {!selectedSurvey ? (
-        <div className="empty-state student-profile-manager-empty"><ClipboardList size={30} /><strong>Encara no hi ha cap formulari per aquesta tutoria.</strong><span>Quan el creïs, obtindràs un sol enllaç per compartir amb tot el grup.</span></div>
-      ) : (
-        <>
+        {classSurveys.length > 0 && (
+          <label className="student-profile-survey-selector">
+            Historial de formularis
+            <select
+              onChange={(event) => {
+                setSelectedResponseId('')
+                setMessage('')
+                setFailedResponseSurveyId('')
+                setConfirmDeleteSurvey(false)
+                setResponses([])
+                setLoadedResponsesSurveyId('')
+                setSociogramStatus(null)
+                setSelectedSurveyId(event.target.value)
+              }}
+              value={selectedSurvey?.id || ''}
+            >
+              {classSurveys.map((survey) => <option key={survey.id} value={survey.id}>{survey.academicYear} · {formatDate(survey.createdAt)} · {survey.status === 'active' && nowEpochMs < survey.expiresAtEpochMs ? 'Actiu' : 'Tancat'}</option>)}
+            </select>
+          </label>
+        )}
+        {selectedSurvey && <>
           <div className="student-profile-survey-status-grid">
             <article><span>Estat</span><strong className={selectedSurvey.status === 'active' && !isExpired ? 'positive' : ''}>{selectedSurvey.status === 'active' && !isExpired ? 'Actiu' : isExpired ? 'Caducat' : 'Tancat'}</strong></article>
             <article><span>Caducitat</span><strong>{formatDate(selectedSurvey.expiresAt)}</strong></article>
-            <article><span>Respostes</span><strong>{responses.length}/{surveyStudents.length}</strong></article>
-            <article><span>Revisades</span><strong>{responses.filter((response) => response.reviewedAt).length}/{responses.length}</strong></article>
           </div>
+          <label className="student-profile-public-link">Enllaç compartit<input readOnly value={publicUrl} /></label>
+          <div className="student-profile-manager-actions">
+            <button className="primary-action" disabled={!publicUrl || selectedSurvey.status !== 'active' || isExpired} onClick={handleCopy} type="button"><Clipboard size={17} />Copiar enllaç</button>
+            <button className="secondary-action" disabled={!publicUrl} onClick={() => window.open(publicUrl, '_blank', 'noopener,noreferrer')} type="button"><ExternalLink size={17} />Obrir formulari</button>
+            <button className="secondary-action" disabled={busy === 'status'} onClick={handleToggleStatus} type="button"><Lock size={17} />{selectedSurvey.status === 'active' && !isExpired ? 'Tancar' : 'Reobrir 7 dies'}</button>
+            {selectedSurvey.ownerUid === cloud.user?.uid && <button className="danger-action" disabled={busy === 'delete-survey'} onClick={() => setConfirmDeleteSurvey(true)} type="button"><Trash2 size={17} />Eliminar formulari</button>}
+          </div>
+        </>}
+      </>}
+      {!selectedSurvey ? (
+        !cloud.user ? <p role="status">Inicia sessió per consultar els formularis de la tutoria.</p>
+        : surveyLoad === 'loading' ? <p role="status">Carregant els formularis de la tutoria…</p>
+        : surveyLoad === 'failed' ? <button type="button" className="secondary-action" onClick={() => { setSurveyLoad('loading'); setMessage(''); setSurveyRetry(value => value + 1) }}>Tornar a carregar els formularis</button>
+        : <div className="empty-state student-profile-manager-empty"><ClipboardList size={26} /><strong>Encara no hi ha cap formulari per a aquesta tutoria.</strong>
+          {view !== 'manage' && <button type="button" className="secondary-action" onClick={() => setView('manage')}>Gestionar formulari</button>}</div>
+      ) : view !== 'manage' && (
+        !responsesReady ? <div role="status">{failedResponseSurveyId === selectedSurvey.id
+          ? <button className="secondary-action" type="button" disabled={busy === 'responses'} onClick={handleRefreshResponses}>Tornar a carregar les respostes</button>
+          : 'Carregant les respostes del formulari…'}</div>
+        : view === 'responses' ? <StudentProfileResponsesView key={selectedSurvey.id} students={surveyStudents} responses={responses}
+            onOpenResponse={setSelectedResponseId} onRefresh={handleRefreshResponses} refreshing={busy === 'responses'} />
+        : <>
+          <StudentProfileClassPortrait
+            onOpenResponse={setSelectedResponseId}
+            responses={responses}
+            totalStudents={surveyStudents.length}
+          />
 
           <div className="student-profile-sociogram-status">
             <UsersRound size={20} />
@@ -820,36 +853,6 @@ export function StudentProfileSurveyPanel({ activeClass, classStudents, cloud, o
             </div>
           </div>
 
-          <label className="student-profile-public-link">Enllaç compartit<input readOnly value={publicUrl} /></label>
-          <div className="student-profile-manager-actions">
-            <button className="primary-action" disabled={!publicUrl || selectedSurvey.status !== 'active' || isExpired} onClick={handleCopy} type="button"><Clipboard size={17} />Copiar enllaç</button>
-            <button className="secondary-action" disabled={!publicUrl} onClick={() => window.open(publicUrl, '_blank', 'noopener,noreferrer')} type="button"><ExternalLink size={17} />Obrir formulari</button>
-            <button className="secondary-action" disabled={busy === 'responses'} onClick={handleRefreshResponses} type="button">{busy === 'responses' ? <Loader2 className="spin-icon" size={17} /> : <RefreshCw size={17} />}Actualitzar</button>
-            <button className="secondary-action" disabled={busy === 'status'} onClick={handleToggleStatus} type="button"><Lock size={17} />{selectedSurvey.status === 'active' && !isExpired ? 'Tancar' : 'Reobrir 7 dies'}</button>
-            {selectedSurvey.ownerUid === cloud.user?.uid && <button className="danger-action" disabled={busy === 'delete-survey'} onClick={() => setConfirmDeleteSurvey(true)} type="button"><Trash2 size={17} />Eliminar formulari</button>}
-          </div>
-
-          <StudentProfileClassPortrait
-            onOpenResponse={setSelectedResponseId}
-            responses={responses}
-            totalStudents={surveyStudents.length}
-          />
-
-          <section className="student-profile-response-roster">
-            <header><div><UsersRound size={21} /><h3>Estat de les respostes</h3></div><span>{Math.max(0, surveyStudents.length - responses.length)} pendents</span></header>
-            <div>
-              {surveyStudents.map((student) => {
-                const response = responseByStudentId.get(student.id)
-                return (
-                  <article className={response ? 'submitted' : 'pending'} key={student.id}>
-                    <span className="student-profile-roster-icon">{response ? <UserRoundCheck size={19} /> : <CalendarClock size={19} />}</span>
-                    <div><strong>{student.name}</strong><small>{response ? `${response.reviewedAt ? 'Revisada' : 'Pendent de revisar'} · ${formatDate(response.submittedAt)}` : 'Encara no ha respost'}</small></div>
-                    {response && <button className="secondary-action compact" onClick={() => setSelectedResponseId(response.id)} type="button"><Eye size={16} />Veure fitxa</button>}
-                  </article>
-                )
-              })}
-            </div>
-          </section>
         </>
       )}
 
@@ -860,7 +863,7 @@ export function StudentProfileSurveyPanel({ activeClass, classStudents, cloud, o
           onReview={handleReviewResponse}
           onSave={handleUpdateResponse}
           response={selectedResponse}
-          studentNamesById={Object.fromEntries(selectedSurvey.studentOptions.map((student) => [student.id, student.name]))}
+          studentNamesById={Object.fromEntries(surveyStudents.map((student) => [student.id, student.name]))}
           survey={selectedSurvey}
         />
       )}

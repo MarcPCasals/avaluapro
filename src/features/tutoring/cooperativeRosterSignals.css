@@ -1,0 +1,56 @@
+.cooperative-roster-legend {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 14px;
+  margin: 0;
+  color: #475569;
+  font-size: .8rem;
+}
+.cooperative-roster-legend > span, .cooperative-member-reading, .cooperative-team-reading {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+[data-performance="high"] { --cooperative-mark: #167636; --reading-ink: #185d33; --reading-bg: #e0f4e7; }
+[data-performance="middle"] { --cooperative-mark: #ad6a05; --reading-ink: #754606; --reading-bg: #fff0c8; }
+[data-performance="low"] { --cooperative-mark: #b33543; --reading-ink: #8e2735; --reading-bg: #fbe3e6; }
+[data-performance="unknown"] { --cooperative-mark: #87929e; --reading-ink: #4d5b69; --reading-bg: #edf0f3; }
+.cooperative-roster-legend [data-performance]::before {
+  content: '';
+  width: .55rem;
+  height: .55rem;
+  background: var(--cooperative-mark);
+  border-radius: 50%;
+}
+.cooperative-pedagogical-row, .cooperative-canvas .cooperative-pedagogical-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 2px 8px;
+  min-width: 0;
+  padding: 5px 7px;
+  border-inline-start: 3px solid var(--cooperative-mark);
+  text-align: start;
+}
+.cooperative-pedagogical-name { min-width: 0; overflow-wrap: anywhere; }
+.cooperative-pedagogical-row .cooperative-member-reading {
+  padding: 2px 6px;
+  border-radius: 5px;
+  color: var(--reading-ink);
+  background: var(--reading-bg);
+  font-weight: 600;
+  white-space: nowrap;
+}
+.cooperative-pedagogical-row .cooperative-member-reading small { color: inherit; }
+.cooperative-member-reading svg, .cooperative-roster-legend svg { color: #835705; }
+.cooperative-member-reading abbr { text-decoration: none; }
+.cooperative-team-reading, .cooperative-canvas .cooperative-group-card header .cooperative-team-reading {
+  margin: 0; color: #475569; font-size: .78rem; font-weight: 650; text-transform: none;
+}
+.cooperative-team-reading[data-team-tone="positive"], .cooperative-canvas .cooperative-group-card header [data-team-tone="positive"] { color: #166634; }
+.cooperative-team-reading[data-team-tone="warning"], .cooperative-canvas .cooperative-group-card header [data-team-tone="warning"] { color: #814600; }
+.cooperative-team-reading[data-team-tone="danger"], .cooperative-canvas .cooperative-group-card header [data-team-tone="danger"] { color: #9e2536; }
+
+.cooperative-pedagogical-row.cooperative-member .cooperative-pedagogical-name { color: #1e293b; font: inherit; }

@@ -1,0 +1,49 @@
+.tutorial-tracking-overview, .tracking-task-list, .tracking-roster, .tracking-supports { display: grid; gap: 12px; min-width: 0; }
+.tutorial-tracking-overview { grid-template-columns: minmax(220px, .78fr) minmax(0, 1.5fr); align-items: start; }
+.tracking-task-list, .tracking-roster, .tracking-supports > details, .tracking-history-view { padding: 14px; border: 1px solid #d6e1e3; border-radius: 10px; background: #fff; }
+.tutorial-tracking-overview h3, .tracking-history-view h3 { margin: 0; font-size: 1rem; }
+.tutorial-tracking-overview h3 small { margin-left: 5px; color: #45656b; }
+.tutorial-tracking-overview p, .tracking-history-view p { margin: 0; }
+.tracking-task-list button, .tracking-roster button, .tracking-detail-links button { color: inherit; font: inherit; cursor: pointer; }
+.tracking-followup { display: flex; flex-wrap: wrap; gap: 5px 9px; align-items: center; border: 0; border-bottom: 1px solid #e5eaeb; background: transparent; padding: 9px 0; text-align: left; }
+.tracking-followup > span:first-of-type { flex: 1 1 140px; }
+.tracking-followup small, .tracking-student-access small { display: block; color: #51686c; font-size: .77rem; }
+.tracking-followup > svg { color: #52696d; }
+.tracking-due, .tracking-important { font-size: .78rem; }
+.tracking-due.overdue { color: #962d26; font-weight: 700; }
+.tracking-important { color: #745411; font-weight: 650; }
+.tracking-show-all, .tracking-annotate, .tracking-detail-links button { border: 1px solid #c9d8da; border-radius: 7px; background: #fff; min-height: 40px; padding: 5px 10px; }
+.tracking-roster-controls, .tracking-detail-links, .tracking-annotation-save { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.tracking-roster-controls label { display: grid; gap: 3px; flex: 1 1 150px; min-width: 0; color: #43595e; font-size: .8rem; }
+.tracking-roster-controls label span, .tracking-annotate { display: inline-flex; align-items: center; gap: 4px; }
+.tracking-roster-controls :is(input,select), .tracking-history-view select { box-sizing: border-box; min-height: 40px; width: 100%; padding: 6px; border: 1px solid #bfced1; border-radius: 6px; background: #fff; color: #203a3f; font: inherit; }
+.tracking-match-count { color: #53686c; font-size: .78rem; }
+.tracking-roster ul { list-style: none; margin: 0; padding: 0; }
+.tracking-roster li { display: flex; gap: 6px; align-items: center; padding: 3px 0; border-top: 1px solid #e4eaec; }
+.tracking-student-access { flex: 1; display: flex; flex-wrap: wrap; gap: 4px 10px; justify-content: space-between; text-align: left; align-items: center; padding: 6px 4px; min-height: 40px; border: 0; background: transparent; }
+.tracking-student-access:hover, .tracking-followup:hover { background: #f1f7f6; }
+.tracking-student-facts { display: inline-flex; flex-wrap: wrap; gap: 0 7px; font-size: .77rem; color: #53676b; }
+.tracking-supports > details > summary { cursor: pointer; color: #233f45; font-weight: 700; }
+.tracking-supports > details[open] > summary { margin-bottom: 12px; }
+.tracking-history-view { display: grid; gap: 10px; }
+.tracking-history-view label { max-width: 320px; }
+.tracking-annotation-save { grid-column: 1/-1; }
+.tracking-annotation-dialog .tutorial-record-form fieldset.tracking-editor-fields { display: contents; }
+.tracking-absence-history { margin: 0; padding-left: 1.25em; }
+.tutorial-tracking-overview :is(button,input,select):focus-visible, .tracking-supports summary:focus-visible { outline: 3px solid #17645d; outline-offset: 2px; }
+@media (max-width: 880px) { .tutorial-tracking-overview { grid-template-columns: minmax(0, 1fr); } }
+
+.tracking-history-view .tracking-record-access { padding: 3px; border: 0; background: transparent; color: #215c56; text-align: left; font: inherit; font-weight: 700; text-decoration: underline; cursor: pointer; }
+.tracking-student-detail > details { padding: 8px 0; border-bottom: 1px solid #d4dfe2; }
+.tracking-student-detail summary { cursor: pointer; font-weight: 650; }
+.tracking-student-detail details[open] summary { margin-bottom: 8px; }
+.tracking-student-detail label { display: grid; gap: 3px; }
+.tracking-student-detail select { min-height: 40px; max-width: 420px; }
+.student-profile-response-roster > :is(label,p) { margin: 10px 16px; }
+.student-profile-response-roster > label { max-width: 350px; }
+.student-profile-survey-context { margin: 0; color: #526579; }
+.student-profile-survey-panel > .primary-action { justify-self: start; }
+
+.tracking-support-content { display: grid; gap: 12px; }
+.tracking-support-content p { margin: 0; }
+.tracking-support-content > div:first-child > .secondary-action { justify-self: start; }

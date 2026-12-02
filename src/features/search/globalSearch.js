@@ -37,16 +37,21 @@ export function buildSearchIndex(data = {}, planningEntities = []) {
     }
   }
   for (const student of students) {
-    const group = classesById.get(student.classId)
-    for (const item of SEARCH_FEATURES.filter(item => item.student && (!item.tutoring || isTutoringClass(group)))) {
-      add({ id: `student:${item.id}:${student.id}`, kind: 'student', primaryStudent: item.id === 'students', title: `${student.name} · ${item.label}`, studentName: student.name, path: `${classPath(student.classId)} → ${item.path}`, aliases: item.aliases, classId: student.classId, target: { ...item.target, classId: student.classId, studentId: student.id } })
+    const tutoringClasses = classes.filter(group => isTutoringClass(group) && (group.tutorialLinkedClassId || group.id) === student.classId)
+    for (const item of SEARCH_FEATURES.filter(feature => feature.student)) {
+      const destinations = item.tutoring ? tutoringClasses : [classesById.get(student.classId)]
+      for (const destination of destinations) {
+        add({ id: `student:${item.id}:${student.id}:${destination.id}`, kind: 'student', primaryStudent: item.id === 'students', title: `${student.name} · ${item.label}`, studentName: student.name, path: `${classPath(destination.id)} → ${item.path}`, aliases: item.aliases, classId: destination.id, target: { ...item.target, classId: destination.id, studentId: student.id } })
+      }
     }
     if (student.personalNotes) add({ id: `personal:${student.id}`, kind: 'content', title: `Notes personals · ${student.name}`, path: `${classPath(student.classId)} → Fitxa de l’alumne`, text: plain(student.personalNotes), classId: student.classId, target: { mode: 'students', action: 'profile', classId: student.classId, studentId: student.id }, source: { collection: 'students', id: student.id } })
   }
   const content = (collection, item, title, text, target, aliases = '') => {
     const student = studentsById.get(item.studentId)
     const classId = item.classId || student?.classId
-    if (!classesById.has(classId) || (item.studentId && (!student || student.classId !== classId))) return
+    const group = classesById.get(classId)
+    const rosterClassId = target.mode === 'tutoring' && isTutoringClass(group) ? group.tutorialLinkedClassId || classId : classId
+    if (!group || (item.studentId && (!student || student.classId !== rosterClassId))) return
     add({ id: `${collection}:${item.id}`, kind: 'content', title: [title, student?.name].filter(Boolean).join(' · '), path: [classPath(classId), item.date, target.mode === 'tutoring' ? 'Seguiment tutorial' : target.mode === 'tracking' ? 'Seguiment' : 'Alumnes'].filter(Boolean).join(' → '), text, aliases, classId, target: { ...target, classId, studentId: student?.id, recordId: item.id, utId: ['tracking', 'evaluation'].includes(target.mode) ? item.utId : undefined }, source: { collection, id: item.id } })
   }
   for (const record of data.tutorialRecords || []) {

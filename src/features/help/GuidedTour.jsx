@@ -435,126 +435,55 @@ const waitingForStudentsStep = {
 const tutoringTourSteps = [
   {
     target: 'tutoring-mode-button',
-    title: '1. Mode tutoria',
-    text: 'Aquest espai només apareix quan una classe s’ha marcat com a tutoria. Serveix per mirar el grup sencer, no només una assignatura.',
-    action: 'Clica el botó “Mode tutoria” per entrar-hi.',
+    title: '1. Obrir Tutoria',
+    text: 'Tria una classe de tutoria per consultar el grup i preparar-ne el seguiment.',
+    action: 'Obre «Mode tutoria».',
     completeWhen: 'tutoring-mode-open',
     placement: 'below',
   },
   {
-    target: 'tutoring-hero',
-    title: '2. Grup vinculat',
-    text: 'La tutoria queda connectada a una classe base: així aprofita alumnes, fotos i les notes que ja tens de la teva assignatura. Si comparteixes tutoria, els cotutors treballen sobre el mateix espai tutorial.',
-    mode: 'tutoring',
-  },
-  {
     target: 'tutoring-panel-tabs',
-    title: '3. Apartats de Tutoria',
-    text: 'Des de la portada pots obrir Mitjos grups, Grups cooperatius o Disposició d’aula. Les pestanyes donen accés als altres apartats de la tutoria.',
-    action: 'Obre «Avaluació tutorial» per continuar la guia.',
+    title: '2. Avaluació del grup',
+    tutoringPanel: 'home',
+    text: 'A la portada també tens accés directe als mitjos grups, als equips cooperatius i al plànol de l’aula.',
+    action: 'Obre «Avaluació tutorial».',
     completeWhen: 'tutoring-evaluation-open',
     mode: 'tutoring',
   },
   {
     target: 'tutoring-evaluation-panel',
-    title: '4. Notes de totes les matèries',
-    text: 'Avaluació tutorial treballa només amb competències. Pot carregar les notes de la classe vinculada i també notes rebudes d’altres docents, sempre separant matèria, competència, alumne i origen.',
+    title: '3. Cobertura i prioritats',
+    text: '«Veure el grup» mostra quines dades hi ha i quins alumnes convé revisar. «Posar notes» obre la graella de competències.',
     mode: 'tutoring',
   },
   {
-    target: 'tutoring-group-diagnosis',
-    title: '5. Diagnòstic del grup',
-    text: 'Aquí veus el percentatge de competències no assolides, cobertura de dades, àrees de dificultat i alumnes que convé mirar primer. Al principi pot haver-hi poca informació: les estadístiques apareixen a mesura que carregues notes.',
+    target: 'tutoring-back',
+    title: '4. Tornar a la classe',
+    action: 'Prem «Tutoria» per tornar a la portada.',
+    text: 'El retorn és al mateix lloc a totes les pantalles.',
+    completeWhen: 'tutoring-home-open',
     mode: 'tutoring',
   },
   {
     target: 'tutoring-panel-tabs',
-    title: '6. Seguiment tutorial',
-    text: 'Obre aquesta pestanya per registrar notes a l’agenda, fulls d’incidència, expulsions d’aula o de centre. Són dades pròpies del tutor.',
-    action: 'Clica “Seguiment tutorial” quan vulguis veure aquest apartat.',
+    title: '5. Seguiment tutorial',
+    text: 'Aquí trobaràs els pendents del grup i el registre de cada alumne.',
+    action: 'Obre «Seguiment tutorial».',
     completeWhen: 'tutoring-tracking-open',
     mode: 'tutoring',
   },
   {
-    target: 'tutoring-doip-card',
-    title: '7. DOIPs i equips educatius',
-    text: 'Aquesta targeta t’ajuda a veure quins alumnes encara no tenen cap DOIP registrat i a afegir ràpidament el resum de respostes de l’equip educatiu.',
+    target: 'tutorial-tracking-supports',
+    title: '6. Anotacions i adaptacions',
+    text: 'Per fer una anotació, selecciona l’alumne i comprova el nom abans de desar. A «DOIPs i adaptacions» tens les competències modificades, les exempcions i les intel·ligències múltiples.',
     mode: 'tutoring',
   },
   {
-    target: 'tutoring-modified-card',
-    title: '8. Competències modificades',
-    text: 'Aquí només apareixen alumnes amb competències modificades. Pots configurar-les manualment o deixar que arribin amb les notes tutorials compartides.',
-    mode: 'tutoring',
-  },
-  {
-    target: 'tutoring-exemptions-card',
-    title: '9. Exempcions',
-    text: 'Marca alumnes exempts d’una matèria perquè Avaluapro ignori aquestes competències i no les compti com a no assolides.',
-    mode: 'tutoring',
-  },
-  {
-    target: 'tutoring-intelligences-card',
-    title: '10. Intel·ligències múltiples',
-    text: 'Aquest bloc serveix per fer una lectura ràpida del perfil del grup i preparar activitats o agrupaments amb més criteri.',
-    mode: 'tutoring',
-  },
-  {
-    target: 'tutoring-panel-tabs',
-    title: '11. Relacions i grups',
-    text: 'Des d’aquí es construeix el sociograma, els grups cooperatius i la disposició d’aula. Les fotos venen del perfil de l’alumne.',
-    action: 'Clica “Relacions i grups” per entrar a les eines socials del grup.',
-    completeWhen: 'tutoring-relationships-open',
-    mode: 'tutoring',
-  },
-  {
-    target: 'tutoring-relationship-tools',
-    title: '12. Eines de relacions',
-    text: 'Aquí pots consultar el sociograma, recollir respostes o preparar informes de relacions. També tens accés directe a les tres eines d’organització de la classe.',
-    mode: 'tutoring',
-  },
-  {
-    target: 'tutoring-tool-sociogram',
-    title: '13. Sociograma',
-    text: 'El sociograma mostra relacions reals del grup. Els alumnes estrella no generen una xarxa artificial: només ajuden a orientar grups i disposicions.',
-    mode: 'tutoring',
-  },
-  {
-    target: 'tutoring-tool-groups',
-    title: '14. Grups cooperatius',
-    text: 'En entrar veuràs els equips i els rols assignats. Per moure un alumne, obre «Modificar grups», toca el seu nom i tria «Posar aquí» al grup de destinació.',
-    mode: 'tutoring',
-  },
-  {
-    target: 'tutoring-tool-seating',
-    title: '15. Disposició d’aula',
-    text: 'En entrar veuràs el plànol. A «Configurar» pots canviar la forma de l’aula i a «Versions» pots recuperar una disposició desada. Per donar lloc a un alumne sense seient, toca el seu nom i després una taula.',
-    mode: 'tutoring',
-  },
-  {
-    target: 'tutoring-relation-form',
-    title: '16. Registra relacions',
-    text: 'Aquí pots escriure el nom d’un alumne i triar ràpidament la relació: afinitat, treballa bé o evitar. El cercador és més ràpid que recórrer tota la llista.',
-    mode: 'tutoring',
-  },
-  {
-    target: 'tutoring-relation-search',
-    title: '17. Consulta un alumne',
-    text: 'El cercador per alumne resumeix les relacions registrades i et dona accés ràpid al sociograma amb aquell alumne al centre.',
-    mode: 'tutoring',
-  },
-  {
-    target: 'tutoring-panel-tabs',
-    title: '18. Informes tutorials',
-    text: 'Aquest apartat permet revisar la síntesi de cada alumne, completar el comentari del tutor i generar el PDF tutorial.',
-    action: 'Clica “Informes tutorials” quan vulguis preparar els informes individuals.',
-    completeWhen: 'tutoring-profile-open',
-    mode: 'tutoring',
-  },
-  {
-    target: 'tutoring-profile-panel',
-    title: '19. Final de la guia de tutoria',
-    text: 'Ja tens situades les tres peces: diagnòstic global, seguiment tutorial i mapa social del grup. A partir d’aquí pots tornar a qualsevol pestanya segons la necessitat de reunió o seguiment.',
+    target: 'tutoring-back',
+    title: '7. Altres apartats de Tutoria',
+    text: 'Des de la portada pots preparar un informe, explorar les relacions, revisar les respostes de l’alumnat o treballar amb el cotutor.',
+    action: 'Prem «Tutoria» per acabar a la portada.',
+    completeWhen: 'tutoring-home-open',
     mode: 'tutoring',
     final: true,
   },
@@ -648,8 +577,9 @@ const advancedTourSteps = [
     placement: 'below',
   },
   {
-    target: 'tutoring-relationship-tools',
-    title: '12. Sociograma, grups i aula',
+    target: 'tutoring-panel-tabs',
+    tutoringPanel: 'home',
+    title: '12. Organitzar la classe',
     text: 'Les eines socials de tutoria s’obren en gran: sociograma, grups cooperatius i disposició d’aula. Són funcions potents, per això tenen guia pròpia.',
     mode: 'tutoring',
     final: true,
@@ -810,6 +740,10 @@ function getCompletionState(step, baseline, current) {
     return Boolean(document.querySelector('[data-tour="tutoring-evaluation-panel"]'))
   }
 
+  if (step.completeWhen === 'tutoring-home-open') {
+    return Boolean(document.querySelector('[data-tour="tutoring-panel-tabs"]'))
+  }
+
   if (step.completeWhen === 'tutoring-tracking-open') {
     return Boolean(document.querySelector('.tutorial-tracking-panel'))
   }
@@ -868,6 +802,7 @@ export function GuidedTour() {
   useEffect(() => {
     if (!guideOpen || !step) return
     if (step.mode) setActiveMode(step.mode)
+    if (step.tutoringPanel) useAvaluaproStore.getState().setActiveTutoringPanel(step.tutoringPanel)
     if (step.insight) setActiveInsight(step.insight)
     if (step.dashboardScope) {
       const applyDashboardScope = () => window.__avaluaproSetDashboardScope?.(step.dashboardScope)

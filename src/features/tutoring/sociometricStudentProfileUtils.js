@@ -1,4 +1,5 @@
 const DEFAULT_READING_BY_CATEGORY = {
+  'Sense dades': 'Encara no hi ha prou dades socials per valorar la posició de l’alumne al grup.',
   Acceptat: 'No presenta senyals de rebuig destacat, però tampoc concentra molta afinitat explícita.',
   Aïllat: 'Queda poc connectat al mapa social; convé crear vincles segurs i observables.',
   Controvertit: 'Combina força acceptació i rebuig; és un perfil polaritzat que necessita lectura fina.',
@@ -11,6 +12,7 @@ const TEACHER_OBSERVATION_RELATION_SOURCE = 'teacher-observation'
 const SOCIOMETRIC_PUBLIC_FORM_SOURCE = 'sociometric-public-form'
 
 export const SOCIOMETRIC_CATEGORY_META = {
+  'Sense dades': { id: 'unknown', label: 'Sense dades', tone: 'neutral', description: 'Encara no hi ha afinitats o rebuigs socials registrats en aquest grup.' },
   Líder: { id: 'leader', label: 'Líder', tone: 'green', description: 'Molta elecció positiva i poc rebuig.' },
   Promig: { id: 'average', label: 'Promig', tone: 'blue', description: 'Bona acceptació general i relació fluida amb el grup.' },
   Acceptat: { id: 'accepted', label: 'Acceptat', tone: 'cyan', description: 'Poca afinitat explícita, però sense rebuig significatiu.' },
@@ -104,21 +106,17 @@ function buildTutorialRelationRowsByStudent(students, relations) {
   )
 }
 
-function buildSociometricRows(students, relations, categoryMetaByName = SOCIOMETRIC_CATEGORY_META) {
-  const positiveRelations = (relations || []).filter((relation) => relation.type === 'friendship')
-  const avoidRelations = (relations || []).filter(
-    (relation) => relation.type === 'avoid' && isSociometricSocialRelation(relation),
-  )
-  const reciprocalPairs = new Set()
+export function getSociometricEvidence(students, relations) {
+  const ids = new Set(students.map(student => student.id))
+  const rosterRelations = relations.filter(relation => relation.sourceStudentId !== relation.targetStudentId &&
+    ids.has(relation.sourceStudentId) && ids.has(relation.targetStudentId))
+  const positiveRelations = rosterRelations.filter(relation => relation.type === 'friendship')
+  const avoidRelations = rosterRelations.filter(relation => relation.type === 'avoid' && isSociometricSocialRelation(relation))
+  const workRelations = rosterRelations.filter(relation => relation.type === 'positive')
+  return { positiveRelations, avoidRelations, workRelations, hasSocialEvidence: positiveRelations.length + avoidRelations.length > 0 }
+}
 
-  positiveRelations.forEach((relation) => {
-    const hasReverse = positiveRelations.some(
-      (candidate) =>
-        candidate.sourceStudentId === relation.targetStudentId && candidate.targetStudentId === relation.sourceStudentId,
-    )
-    if (hasReverse) reciprocalPairs.add([relation.sourceStudentId, relation.targetStudentId].sort().join('__'))
-  })
-
+export function buildSociometricRows(students, { positiveRelations, avoidRelations, hasSocialEvidence }, categoryMetaByName = SOCIOMETRIC_CATEGORY_META) {
   const rows = (students || []).map((student) => {
     const positiveReceived = getWeightedRelationCount(
       positiveRelations.filter((relation) => relation.targetStudentId === student.id),
@@ -145,7 +143,7 @@ function buildSociometricRows(students, relations, categoryMetaByName = SOCIOMET
 
   return rows.map((row) => {
     const { avoidGiven, avoidReceived, positiveGiven, positiveReceived, student } = row
-    const category = getSociometricCategory({
+    const category = !hasSocialEvidence ? 'Sense dades' : getSociometricCategory({
       avoidReceived,
       p15,
       p40,
@@ -156,7 +154,7 @@ function buildSociometricRows(students, relations, categoryMetaByName = SOCIOMET
       positiveReceived,
     })
 
-    const categoryMeta = categoryMetaByName[category] || categoryMetaByName.Promig
+    const categoryMeta = categoryMetaByName[category] || SOCIOMETRIC_CATEGORY_META[category]
     const nodeSizeClass =
       positiveReceived >= Math.max(1, p85)
         ? 'node-large'
@@ -243,6 +241,12 @@ export function getSociometricRuntimeMeta({
 function getActions({ avoidNames, category, workNames }) {
   const actions = []
 
+  if (category === 'Sense dades') {
+    const next = ['Recollir afinitats i rebuigs socials abans de fer una lectura individual.']
+    if (workNames.length) next.push(`Suports de treball registrats: ${workNames.join(', ')}.`)
+    if (avoidNames.length) next.push(`Vincles a evitar registrats: ${avoidNames.join(', ')}.`)
+    return next
+  }
   if (category === 'Rebutjat') {
     actions.push('Contrastar la situació amb observacions d’aula i evitar exposar-lo en agrupaments forçats.')
   } else if (category === 'Aïllat') {
@@ -292,8 +296,8 @@ export function buildSociometricStudentReports({
     const socialNames = getUniqueCounterpartNames(socialPositiveRelations, student.id)
     const workNames = getUniqueCounterpartNames(workPositiveRelations, student.id)
     const avoidNames = getUniqueCounterpartNames(avoidRelations, student.id)
-    const category = sociometricRow?.category || 'Promig'
-    const categoryMeta = sociometricRow?.categoryMeta || categoryMetaByName?.[category] || categoryMetaByName?.Promig
+    const category = sociometricRow?.category || 'Sense dades'
+    const categoryMeta = sociometricRow?.categoryMeta || categoryMetaByName?.[category] || SOCIOMETRIC_CATEGORY_META[category]
     const runtimeMeta = getSociometricRuntimeMeta({
       isStar: false,
       priorityScore: 0,
@@ -326,7 +330,8 @@ export function buildSociometricStudentReportsFromRelations({
   students,
 }) {
   const tutorialRelationRowsByStudent = buildTutorialRelationRowsByStudent(students || [], relations || [])
-  const sociometricRows = buildSociometricRows(students || [], relations || [], categoryMetaByName)
+  const evidence = getSociometricEvidence(students || [], relations || [])
+  const sociometricRows = buildSociometricRows(students || [], evidence, categoryMetaByName)
 
   return buildSociometricStudentReports({
     categoryMetaByName,

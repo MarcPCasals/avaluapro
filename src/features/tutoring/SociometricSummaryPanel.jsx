@@ -5,6 +5,12 @@ export function SociometricSummaryPanel({
   notice = '',
   title = 'Indicadors sociomètrics actuals',
 }) {
+  if (metrics?.hasSocialEvidence === false) {
+    return <section className="sociometric-results-preview" data-sociometric-summary>
+      <h3>{title}</h3><p>Sense dades. Calen afinitats o rebuigs socials per calcular els indicadors.</p>
+      {notice && <p>{notice}</p>}
+    </section>
+  }
   const metricRows = [
     ['Densitat', metrics?.density ?? 0, '%'],
     ['Inclusió', metrics?.inclusion ?? 0, '%'],

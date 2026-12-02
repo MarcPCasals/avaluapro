@@ -38,6 +38,8 @@ export function HalfGroupsPanel({
   const canUseProposal = students.length > 1 && currentRoster && !unassigned.length && balanced
   const analysis = analyzeHalfGroups(students, relations, assignments)
   const names = new Map(students.map((student) => [student.id, student.name]))
+  const relationWarnings = new Map(students.map(({ id }) => [id, studentRelationWarning(id, students, relations, assignments)]))
+  const hasRelationData = [...relationWarnings.values()].some((warning) => warning.hasData)
   const genderTotals = groups.map(countStudentGenders)
   const genderImbalance = ['boy', 'girl'].some((g) => Math.abs(genderTotals[0][g] - genderTotals[1][g]) > 1)
   const status = draft ? (draft.savedId ? 'Proposta desada · sense aplicar' : 'Esborrany sense aplicar') : 'Repartiment actual'
@@ -139,7 +141,16 @@ export function HalfGroupsPanel({
     const group = assignments[student.id]
     const assigned = HALF_GROUP_NAMES.includes(group)
     const isLocked = assigned && lockedIds.includes(student.id)
-    const name = <span className="half-group-member-name">{student.name}{isLocked && <> <small>Fixat</small></>}</span>
+    const warning = relationWarnings.get(student.id)
+    const label = warning.tone === 'danger' ? 'Dins del grup' : warning.tone === 'warning' ? 'Entre A i B' :
+      warning.negative.length ? 'Pendent de situar' : ''
+    const description = label ? `Vincle negatiu · ${label}` :
+      warning.hasData ? 'Sense vincles negatius registrats' : 'Sense dades de vincles'
+    const name = <span className="half-group-member-name" data-link-tone={warning.tone || undefined}>
+      {student.name}{isLocked && <> <small>Fixat</small></>}
+      {label && <small className="half-group-link-label" aria-hidden="true">{label}</small>}
+      <span className="half-group-visually-hidden"> · {description}</span>
+    </span>
     if (!draft || !currentRoster) return <li key={student.id}>{name}</li>
 
     const isSelected = selectedStudentId === student.id
@@ -226,7 +237,7 @@ export function HalfGroupsPanel({
         <h3>Criteris i relacions</h3>
         <p>La proposta equilibra la mida dels grups i el repartiment de nois i noies, i respecta els bloquejos. Prioritza els vincles de treball, evita vincles negatius i després té en compte les afinitats.</p>
         {analysis.conflicts.length > 0 && <p>Els avisos descriuen vincles registrats entre alumnes. Obre cada grup per veure’n el detall.</p>}
-        {!relations.length && <p>Encara no hi ha relacions registrades.</p>}
+        {!hasRelationData && <p>Encara no hi ha relacions registrades en aquesta classe.</p>}
         {groups.map((members, index) => {
           const name = HALF_GROUP_NAMES[index]
           const internal = analysis.internalRelations.filter((r) => assignments[r.sourceStudentId] === name)
@@ -235,7 +246,7 @@ export function HalfGroupsPanel({
               <li key={student.id}>{student.name} · {({ boy: 'Noi', girl: 'Noia', other: 'Altra identitat' })[student.gender] || 'Sense informar'}</li>)}</ul>}
             {internal.map((r, i) => <p key={r.id || i}>{({ positive: 'Treball', avoid: 'Vincle negatiu', friendship: 'Afinitat' })[r.type]} · {names.get(r.sourceStudentId)} → {names.get(r.targetStudentId)}{r.strength && ` · ${r.strength}/5`}</p>)}
             {members.map((student) => {
-              const crossGroup = studentRelationWarning(student.id, students, relations, assignments).negative.filter((r) => r.sourceStudentId === student.id && assignments[r.targetStudentId] && assignments[r.targetStudentId] !== name)
+              const crossGroup = relationWarnings.get(student.id).external.filter((r) => r.sourceStudentId === student.id)
               return crossGroup.map((r, i) => <p key={r.id || `${student.id}-${i}`}>Vincle negatiu amb l’altre mig grup · {student.name} → {names.get(r.targetStudentId)}</p>)
             })}
           </details>
@@ -244,6 +255,11 @@ export function HalfGroupsPanel({
         {genderImbalance && <p>El repartiment de nois i noies és desigual. Revisa els bloquejos i els ajustos manuals.</p>}
       </section>}
       {draft && currentRoster && <p className="half-group-select-hint">Selecciona el nom d’un alumne per ajustar-ne l’assignació.</p>}
+      <p className="half-group-link-legend">
+        {hasRelationData ? <><strong>Vincles negatius</strong>
+          <span data-link-tone="danger">Dins del grup</span><span data-link-tone="warning">Entre A i B</span>
+        </> : 'Sense dades de vincles per a aquesta classe.'}
+      </p>
       <div className="half-groups-columns">{groups.map((members, index) => {
         const group = HALF_GROUP_NAMES[index]
         return <section key={group} className="half-group-roster">

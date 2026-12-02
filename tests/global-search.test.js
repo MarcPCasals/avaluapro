@@ -123,3 +123,21 @@ test('els esdeveniments de calendari conserven data i classe', () => {
   assert.equal(result.target.date, '2026-11-02')
   assert.equal(result.target.classId, 'a')
 })
+
+test('les anotacions han de correspondre al padró vinculat d’una tutoria', () => {
+  const linked = {
+    ...data,
+    classes: [...data.classes, { id: 't', name: 'Tutoria de prova', subject: 'Tutoria', tutorialLinkedClassId: 'c' }],
+    tutorialRecords: [...data.tutorialRecords,
+      { id: 'valid', classId: 't', studentId: 'alex', type: 'agreement', note: 'Acord sintètic' },
+      { id: 'invalid', classId: 't', studentId: 'm-a', type: 'agreement', note: 'Registre aliè' }],
+  }
+  const entries = buildSearchIndex(linked)
+  const annotation = entries.find(entry => entry.target.action === 'new-annotation' && entry.target.studentId === 'alex' && entry.classId === 't')
+  assert.ok(annotation)
+  assert.doesNotThrow(() => validateSearchTarget(linked, annotation.target))
+  assert.doesNotThrow(() => validateSearchTarget(linked, entries.find(entry => entry.target.recordId === 'valid').target))
+  assert.equal(entries.some(entry => entry.target.recordId === 'invalid'), false)
+  assert.throws(() => validateSearchTarget(linked, { ...annotation.target, studentId: 'm-a' }))
+  assert.throws(() => validateSearchTarget(linked, { ...annotation.target, mode: 'tracking' }))
+})

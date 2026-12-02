@@ -1,0 +1,21 @@
+.tutorial-report-list-card {
+  display: grid;
+  gap: 12px;
+  padding: 16px;
+  border: 1px solid #d5dfe0;
+  border-radius: 10px;
+  background: #fff;
+  color: #243b41;
+}
+.tutorial-report-list-heading { display: flex; align-items: center; justify-content: space-between; gap: 8px 14px; flex-wrap: wrap; }
+.tutorial-report-list-heading h3 { margin: 0; font-size: 1.05rem; }
+.tutorial-report-list-filters { min-width: 0; border-bottom: 1px solid #dae3e4; }
+.tutorial-report-list-filters summary { padding: 10px 2px; font-size: .86rem; font-weight: 600; cursor: pointer; }
+.tutorial-report-list-filters[open] { display: grid; padding-bottom: 10px; }
+.tutorial-report-list-filters .tutorial-profile-scope-filters { border: 0; padding-inline: 0; }
+.tutorial-student-profile-list .tutorial-student-profile-row { border-color: #dbe3e4; background: #fff; color: #2f484f; }
+.tutorial-student-profile-list .tutorial-student-profile-row.risk { border-inline-start: 3px solid #b33543; }
+.tutorial-student-profile-list .tutorial-student-profile-row:hover,
+.tutorial-student-profile-list .tutorial-student-profile-row.selected { background: #edf6f4; }
+.tutorial-student-profile-list .tutorial-student-profile-row small { color: #4c636a; font-weight: 500; }
+.tutorial-report-list-card :is(button, summary, input, select):focus-visible { outline: 3px solid #17655c; outline-offset: 2px; }

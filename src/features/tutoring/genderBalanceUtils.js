@@ -13,9 +13,14 @@ export function halfGroupGenderGap(students, assignments) {
 }
 export function studentRelationWarning(studentId, students, relations, assignments) {
   const ids = new Set(students.map((student) => student.id))
-  const negative = relations.filter((relation) => relation.type === 'avoid' &&
+  const recorded = relations.filter((relation) =>
+    ['positive', 'friendship', 'avoid'].includes(relation.type) &&
     relation.sourceStudentId !== relation.targetStudentId && ids.has(relation.sourceStudentId) && ids.has(relation.targetStudentId) &&
     (relation.sourceStudentId === studentId || relation.targetStudentId === studentId))
-  const internal = negative.filter((relation) => assignments[studentId] && assignments[relation.sourceStudentId] === assignments[relation.targetStudentId])
-  return { tone: internal.length ? 'danger' : negative.length ? 'warning' : '', internal, negative }
+  const negative = recorded.filter((relation) => relation.type === 'avoid')
+  const assigned = (id) => assignments[id] === 'Grup A' || assignments[id] === 'Grup B'
+  const situated = negative.filter((relation) => assigned(relation.sourceStudentId) && assigned(relation.targetStudentId))
+  const internal = situated.filter((relation) => assignments[relation.sourceStudentId] === assignments[relation.targetStudentId])
+  const external = situated.filter((relation) => assignments[relation.sourceStudentId] !== assignments[relation.targetStudentId])
+  return { tone: internal.length ? 'danger' : external.length ? 'warning' : '', internal, external, negative, hasData: recorded.length > 0 }
 }
