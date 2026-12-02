@@ -117,7 +117,7 @@ export async function createSemesterReportsPdf(reports) {
           const cx = sx + j * unit
           cell(row.key.match(/__c\d+$/)?.[0].slice(2).toUpperCase() || '', cx, 54, unit, 5, { size: 6.1 })
           const grade = formatTutorialReportGrade(row)
-          cell(grade, cx, 59, unit, 7, { size: grade.length >= 4 ? 4.6 : grade.length >= 3 ? 5.4 : grade.length >= 2 ? 6.4 : 8, bold: true, color: GRADE_COLORS[row.grade] || '#445560' })
+          cell(grade, cx, 59, unit, 7, { size: grade.length >= 4 ? 4.6 : grade.length >= 3 ? 5.4 : grade.length >= 2 ? 6.4 : 8, bold: true, color: GRADE_COLORS[row.grade] || '#445560', fill: grade.startsWith('-') ? '#eceff1' : '#ffffff' })
         })
         sx += subjectRows.length * unit
       }
