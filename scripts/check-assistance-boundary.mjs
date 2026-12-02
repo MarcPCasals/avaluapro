@@ -16,6 +16,7 @@ const pureComponentPaths = [
   path.join(projectRoot, 'src/features/tutoring/TutorialProfileList.jsx'),
   path.join(projectRoot, 'src/features/tutoring/TutorialReportsPanel.jsx'),
   path.join(projectRoot, 'src/features/tutoring/semesterReports/SemesterReportAgreementsEditor.jsx'),
+  path.join(projectRoot, 'src/features/tutoring/semesterReports/SemesterReportStudentPicker.jsx'),
   path.join(projectRoot, 'src/features/tutoring/TutoringSectionMenu.jsx'),
   path.join(projectRoot, 'src/features/tutoring/TutoringToolHeader.jsx'),
   path.join(projectRoot, 'src/features/tutoring/TutorialEvaluationWorkspace.jsx'),

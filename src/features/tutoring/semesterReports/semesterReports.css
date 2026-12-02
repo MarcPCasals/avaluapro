@@ -40,3 +40,17 @@
 .semester-agreements-entry h3 { margin: 0; font-size: .95rem; }
 .semester-agreements-text { margin: 0; max-height: 180px; overflow-y: auto; white-space: pre-wrap; overflow-wrap: anywhere; font-size: .88rem; line-height: 1.5; }
 .semester-agreements-entry > button { justify-self: start; }
+
+.semester-student-picker { position: relative; min-width: 0; display: grid; gap: 6px; }
+.semester-student-search { position: relative; }
+.semester-editor .semester-student-search input { padding-right: 38px; font-size: 14px; }
+.semester-student-search > svg { position: absolute; right: 12px; top: 50%; transform: translateY(-50%); color: #52716a; pointer-events: none; }
+.semester-student-hint { color: #526c65; font-size: 11px; line-height: 1.4; }
+.semester-student-suggestions { position: absolute; z-index: 5; top: calc(100% + 4px); inset-inline: 0; border: 1px solid #9abeb5; border-radius: 8px; background: white; box-shadow: 0 6px 18px #263b4526; overflow: hidden; }
+.semester-student-suggestions [role=listbox] { max-height: 260px; overflow-y: auto; overscroll-behavior: contain; }
+.semester-student-suggestions button { display: flex; align-items: center; justify-content: space-between; gap: 10px; width: 100%; min-height: 44px; padding: 10px 12px; border: 0; border-radius: 0; background: white; color: #263b45; font-size: 14px; text-align: left; cursor: pointer; }
+.semester-student-suggestions button.active { background: #e4f3ed; color: #174f44; }
+.semester-student-suggestions button + button { border-top: 1px solid #e4ece9; }
+.semester-student-suggestions button span { min-width: 0; overflow-wrap: anywhere; }
+.semester-student-suggestions button small { flex-shrink: 0; font-size: 11px; font-weight: 450; }
+.semester-student-suggestions > p { margin: 0; padding: 14px 12px; font-size: 13px; line-height: 1.5; }

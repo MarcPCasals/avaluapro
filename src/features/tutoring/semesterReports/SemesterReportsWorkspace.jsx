@@ -6,13 +6,16 @@ import {
 } from './semesterReport.js'
 import { SemesterReportDocument } from './SemesterReportDocument.jsx'
 import { SemesterReportAgreementsEditor } from './SemesterReportAgreementsEditor.jsx'
+import { SemesterReportStudentPicker } from './SemesterReportStudentPicker.jsx'
 import { compactReportLayout, downloadSemesterReportsPdf } from './semesterReportPdf.js'
 import './semesterReports.css'
 
 export function SemesterReportsWorkspace({ data, tutorialClass, students, reports = [], onSaveReports, initialStudentId = '', getData }) {
   const [audience, setAudience] = useState('student')
   const [chosenStudentId, setStudentId] = useState(initialStudentId)
-  const studentId = students.some(person => person.id === chosenStudentId) ? chosenStudentId : students[0]?.id || ''
+  // Una cerca pendent (null) no ha de seleccionar automàticament el primer alumne.
+  const studentId = chosenStudentId === null ? ''
+    : students.some(person => person.id === chosenStudentId) ? chosenStudentId : students[0]?.id || ''
   const [config, setConfig] = useState(() => ({ ...defaultReportConfig(), tutors: null }))
   const [individualContent, setIndividualContent] = useState({})
   const [groupContent, setGroupContent] = useState({})
@@ -71,7 +74,7 @@ export function SemesterReportsWorkspace({ data, tutorialClass, students, report
 
   function chooseStudent(id) {
     setStudentId(id)
-    if (!group) resetOutput()
+    if (!group && id !== studentId) resetOutput()
   }
 
   function changeStudentAgreement(key, value) {
@@ -154,11 +157,8 @@ export function SemesterReportsWorkspace({ data, tutorialClass, students, report
             <option value="group">{groupLabel}</option>
           </select>
         </label>
-        <label>{group ? 'Informe que vols revisar' : 'Alumne'}
-          <select value={studentId} onChange={event => chooseStudent(event.target.value)}>
-            {students.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
-          </select>
-        </label>
+        <SemesterReportStudentPicker students={students} value={studentId} onChange={chooseStudent}
+          label={group ? 'Informe que vols revisar' : 'Alumne'} />
 
         {!group && history.length > 0 && (
           <label>Versió de l’informe
@@ -260,7 +260,7 @@ export function SemesterReportsWorkspace({ data, tutorialClass, students, report
               <Save size={16} />{group ? `Desar ${students.length} versions` : 'Desar versió'}
             </button>
           </>}
-          <button type="button" className="primary-action" disabled={!downloads.length && !canPrepare} onClick={() => saveReports(true)}>
+          <button type="button" className="primary-action" disabled={!student || (!downloads.length && !canPrepare)} onClick={() => saveReports(true)}>
             <FileDown size={16} />{busy ? 'Preparant…' : pdfLabel}
           </button>
         </div>
