@@ -177,7 +177,7 @@ export function HalfGroupsPanel({
   }
   const firstProposal = students.length >= 2 && unassigned.length === students.length
   return <div className="half-groups-workspace" onKeyDown={handleKeyDown}>
-    <TutoringToolHeader title="Mitjos grups" classLabel={className} status={status} onBack={onBack}>
+    <TutoringToolHeader sectionId="half-groups" title="Mitjos grups" classLabel={className} status={status} onBack={onBack}>
       {draft ? <>
         <button type="button" className="tutoring-tool-primary" disabled={!canUseProposal || busy} onClick={(event) => togglePanel('apply', event.currentTarget)} aria-expanded={panel === 'apply'}>Aplicar a la classe</button>
         <button type="button" disabled={!canUseProposal || busy || !onSave || Boolean(draft.savedId)} onClick={(event) => togglePanel('save', event.currentTarget)} aria-expanded={panel === 'save'}>Desar sense aplicar</button>

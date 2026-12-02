@@ -18,11 +18,11 @@
   text-align: start;
   cursor: pointer;
 }
-.tutoring-sections-menu > button { background: #eee6ff; border-color: #c9b4ed; color: #48247c; }
-.tutoring-sections-menu > button:hover { background: #e1d3f8; border-color: #a380cf; }
+.tutoring-sections-menu > button { background: var(--tutoring-soft); border-color: var(--tutoring-border); color: var(--tutoring-ink); }
+.tutoring-sections-menu > button:hover { border-color: var(--tutoring-accent); box-shadow: inset 0 0 0 1px var(--tutoring-accent); }
 .tutoring-inline-action:hover { background: #edf5f4; }
-.tutoring-sections-menu svg { flex-shrink: 0; color: #67359f; }
-.tutoring-sections-menu > button:focus-visible, .tutoring-inline-action:focus-visible { outline: 3px solid #17645d; outline-offset: 2px; }
+.tutoring-sections-menu svg { flex-shrink: 0; color: var(--tutoring-accent); }
+.tutoring-sections-menu > button:focus-visible, .tutoring-inline-action:focus-visible { outline: 3px solid var(--tutoring-accent, #17645d); outline-offset: 2px; }
 .tutoring-sync-notice { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; padding: 9px 14px; background: #fff6df; color: #714909; border-radius: 8px; }
 .tutoring-sharing { padding: 10px 14px; border: 1px solid #d9e2e5; border-radius: 8px; background: white; }
 .tutoring-sharing > summary { cursor: pointer; font-weight: 650; padding-block: 7px; }
@@ -35,4 +35,6 @@
 .tutorial-reports-workspace { display: grid; gap: 16px; min-width: 0; }
 .tutorial-reports-workspace > [hidden] { display: none; }
 .tutorial-family-reports { display: grid; gap: 14px; min-width: 0; }
-.tutorial-family-reports > h3 { margin: 0; color: #293947; font-size: 1.1rem; }
+.tutorial-family-reports > h3 { margin: 0; color: var(--tutoring-ink, #293947); font-size: 1.1rem; }
+.tutoring-coordination-panel .coordination-view-switch > button:not(.urgent) { background: var(--tutoring-tint); border-color: var(--tutoring-border); color: var(--tutoring-ink); }
+.tutoring-coordination-panel .coordination-view-switch > button.active:not(.urgent) { background: var(--tutoring-accent); border-color: var(--tutoring-accent); color: #fff; }

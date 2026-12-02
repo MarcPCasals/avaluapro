@@ -71,8 +71,8 @@ export function TutorialPanelsFixture({ screen, students, classLabel, onBack, on
       answer: index % 2 ? 'Practicar amb exercicis' : 'Veure exemples resolts',
     }])
     const response = responses.find(item => item.id === selectedId)
-    return <section className="student-profile-survey-panel">
-      <TutoringToolHeader title="Dades de l’alumnat" classLabel={classLabel} onBack={onBack} />
+    return <section className="student-profile-survey-panel" data-tutoring-color="student-data">
+      <TutoringToolHeader sectionId="student-data" title="Dades de l’alumnat" classLabel={classLabel} onBack={onBack} />
       <StudentProfileResponsesView students={students} responses={responses} onOpenResponse={setSelectedId} />
       {response && <Modal title={`Fitxa tutorial · ${response.studentName}`} onClose={() => setSelectedId('')}>
         <p>Resposta fictícia · {response.reviewedAt ? 'Revisada' : 'Pendent de revisar'}</p>
@@ -94,8 +94,8 @@ export function TutorialPanelsFixture({ screen, students, classLabel, onBack, on
           value={person.evaluation} onChange={event => onGrade(person.id, event.target.value)}>
           {!editableGrades.includes(person.evaluation) && <option value={person.evaluation || ''}>{person.evaluation === 'NA' ? 'NA' : 'Sense dades'}</option>}
           {editableGrades.map(grade => <option key={grade}>{grade}</option>)}</select></td></tr>)}</tbody></table></div>}
-    /> : <section className="tutorial-tracking-panel">
-      <TutoringToolHeader title="Seguiment tutorial" classLabel={classLabel} onBack={onBack}>
+    /> : <section className="tutorial-tracking-panel" data-tutoring-color="tracking">
+      <TutoringToolHeader sectionId="tracking" title="Seguiment tutorial" classLabel={classLabel} onBack={onBack}>
         <button className="tutoring-tool-primary" type="button" onClick={() => setEditor({ studentId: '' })}>Nova anotació</button>
       </TutoringToolHeader>
       <TutorialTrackingOverview rows={rows} today={fixtureDate} onOpenStudent={(studentId, recordId = '') => { setSelectedId(studentId); setFocusRecordId(recordId) }} onAnnotate={studentId => setEditor({ studentId })} />

@@ -16,7 +16,7 @@ export function TutoringSectionMenu({ onOpen, unread = 0, available }) {
   return (
     <nav aria-label="Apartats de Tutoria" className="tutoring-sections-menu" data-tour="tutoring-panel-tabs">
       {sections.filter(section => !available || available.includes(section.id)).map(({ id, title, icon: Icon }) => (
-        <button type="button" key={id} data-tutoring-section={id} onClick={() => onOpen(id)}>
+        <button type="button" key={id} data-tutoring-section={id} data-tutoring-color={id} onClick={() => onOpen(id)}>
           <Icon aria-hidden="true" size={18} />{title}
           {id === 'coordination' && unread > 0 && <span className="tutoring-panel-badge" aria-label={`${unread} sense llegir`}>{unread}</span>}
         </button>
@@ -26,5 +26,5 @@ export function TutoringSectionMenu({ onOpen, unread = 0, available }) {
 }
 
 export function TutoringSectionHeader({ sectionId, ...props }) {
-  return <TutoringToolHeader title={sections.find(section => section.id === sectionId)?.title} {...props} />
+  return <TutoringToolHeader sectionId={sectionId} title={sections.find(section => section.id === sectionId)?.title} {...props} />
 }

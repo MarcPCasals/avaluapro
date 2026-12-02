@@ -38,8 +38,8 @@ export function TutorialEvaluationWorkspace({
   const academicStudentCount = currentStudentCount + antecedentStudentCount
 
   return (
-    <section className="tutorial-evaluation-panel" data-tour="tutoring-evaluation-panel">
-      <TutoringToolHeader title="Avaluació tutorial" classLabel={classLabel} status="Últimes dades disponibles" onBack={onBack}>
+    <section className="tutorial-evaluation-panel" data-tour="tutoring-evaluation-panel" data-tutoring-color="evaluation">
+      <TutoringToolHeader sectionId="evaluation" title="Avaluació tutorial" classLabel={classLabel} status="Últimes dades disponibles" onBack={onBack}>
         {onReports && <button type="button" onClick={onReports}>Veure informes</button>}
       </TutoringToolHeader>
 

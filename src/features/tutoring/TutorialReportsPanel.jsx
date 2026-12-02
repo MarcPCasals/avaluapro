@@ -4,7 +4,7 @@ import './tutoringSections.css'
 export function TutorialReportsPanel({ familyReport, individualProfiles }) {
   const [view, setView] = useState('family')
 
-  return <div className="tutorial-reports-workspace">
+  return <div className="tutorial-reports-workspace" data-tutoring-color="profile">
     <nav className="tutoring-view-switch" aria-label="Tipus d’informe tutorial">
       <button type="button" aria-pressed={view === 'family'} onClick={() => setView('family')}>Reunió amb les famílies</button>
       <button type="button" aria-pressed={view === 'profiles'} onClick={() => setView('profiles')}>Fitxes individuals</button>

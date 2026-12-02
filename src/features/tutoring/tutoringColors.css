@@ -1,0 +1,91 @@
+[data-tutoring-color="coordination"] {
+  --tutoring-accent: #7050ad;
+  --tutoring-ink: #482878;
+  --tutoring-soft: #eae0fb;
+  --tutoring-tint: #f8f4ff;
+  --tutoring-border: #c8b2e8;
+}
+[data-tutoring-color="evaluation"] {
+  --tutoring-accent: #2865a9;
+  --tutoring-ink: #194777;
+  --tutoring-soft: #dcecff;
+  --tutoring-tint: #f2f7ff;
+  --tutoring-border: #a9c7e9;
+}
+[data-tutoring-color="tracking"] {
+  --tutoring-accent: #946315;
+  --tutoring-ink: #67420a;
+  --tutoring-soft: #ffedb3;
+  --tutoring-tint: #fffbef;
+  --tutoring-border: #dbc06e;
+}
+[data-tutoring-color="profile"] {
+  --tutoring-accent: #237970;
+  --tutoring-ink: #17564f;
+  --tutoring-soft: #d8f1eb;
+  --tutoring-tint: #f0faf7;
+  --tutoring-border: #9dcec2;
+}
+[data-tutoring-color="relationships"] {
+  --tutoring-accent: #a33f74;
+  --tutoring-ink: #762851;
+  --tutoring-soft: #f8dfed;
+  --tutoring-tint: #fff4fa;
+  --tutoring-border: #dfa8c6;
+}
+[data-tutoring-color="student-data"] {
+  --tutoring-accent: #4f59a7;
+  --tutoring-ink: #343b78;
+  --tutoring-soft: #e3e6ff;
+  --tutoring-tint: #f5f6ff;
+  --tutoring-border: #b5bce9;
+}
+[data-tutoring-color="tutorial-planning"] {
+  --tutoring-accent: #aa512c;
+  --tutoring-ink: #783719;
+  --tutoring-soft: #ffe4d3;
+  --tutoring-tint: #fff7f1;
+  --tutoring-border: #e7b69a;
+}
+[data-tutoring-color="half-groups"] {
+  --tutoring-accent: #22748d;
+  --tutoring-ink: #18546a;
+  --tutoring-soft: #d7f0fa;
+  --tutoring-tint: #f1faff;
+  --tutoring-border: #9ecbdc;
+}
+[data-tutoring-color="cooperative"] {
+  --tutoring-accent: #62742c;
+  --tutoring-ink: #435218;
+  --tutoring-soft: #e7efce;
+  --tutoring-tint: #f7faee;
+  --tutoring-border: #bdcc91;
+}
+[data-tutoring-color="seating"] {
+  --tutoring-accent: #4d687b;
+  --tutoring-ink: #344c5c;
+  --tutoring-soft: #dce8ef;
+  --tutoring-tint: #f2f7fa;
+  --tutoring-border: #adbfcb;
+}
+[data-tutoring-color="sociogram"] {
+  --tutoring-accent: #834398;
+  --tutoring-ink: #5f2b71;
+  --tutoring-soft: #f0dff8;
+  --tutoring-tint: #fbf3ff;
+  --tutoring-border: #d0abdf;
+}
+[data-tutoring-color="survey"] {
+  --tutoring-accent: #8b603b;
+  --tutoring-ink: #634223;
+  --tutoring-soft: #f1e5d5;
+  --tutoring-tint: #fcf8f1;
+  --tutoring-border: #d4bb9a;
+}
+[data-tutoring-color="reports"] {
+  --tutoring-accent: #a44856;
+  --tutoring-ink: #742e3b;
+  --tutoring-soft: #f9dfe2;
+  --tutoring-tint: #fff5f5;
+  --tutoring-border: #dfa8af;
+}

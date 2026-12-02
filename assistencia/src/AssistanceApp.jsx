@@ -597,7 +597,7 @@ function AssistanceApp() {
         </label>}
       </section>
 
-      <section className="assistance-panel" aria-label={organizationTool ? 'Organització de la classe' : tutorialSection ? 'Tutoria' : undefined} aria-labelledby={organizationTool || tutorialSection ? undefined : 'assistance-class-title'}>
+      <section className="assistance-panel" data-tutoring-color={organizationTool || tutorialSection || undefined} aria-label={organizationTool ? 'Organització de la classe' : tutorialSection ? 'Tutoria' : undefined} aria-labelledby={organizationTool || tutorialSection ? undefined : 'assistance-class-title'}>
         {!organizationTool && !tutorialSection && <div className="assistance-panel-heading">
           <div>
             <span>{activeSurface === 'safe-package' ? 'Tots els grups sintètics' : activeClass.subject}</span>
@@ -775,7 +775,7 @@ function AssistanceApp() {
               }} /></div>)}</details>
             </>
         : activeSurface === 'groups' ? <div className="assistance-cooperative-layout">
-          <TutoringToolHeader title="Grups cooperatius" classLabel={activeClass.name} status="Agrupament completament fictici" onBack={returnToTutoringHome}>
+          <TutoringToolHeader sectionId="cooperative" title="Grups cooperatius" classLabel={activeClass.name} status="Agrupament completament fictici" onBack={returnToTutoringHome}>
               <button
                 onClick={() => {
                   setCooperativeVariant((current) => current + 2)
@@ -815,7 +815,7 @@ function AssistanceApp() {
             <p>Sense rols, observacions, restriccions, historial, còpia, compartició ni versions desades reals.</p>
           </aside>
         </div> : activeSurface === 'classroom' ? <div className="assistance-seating-layout">
-          <TutoringToolHeader title="Disposició d’aula" classLabel={activeClass.name} status="Disposició completament fictícia" onBack={returnToTutoringHome}>
+          <TutoringToolHeader sectionId="seating" title="Disposició d’aula" classLabel={activeClass.name} status="Disposició completament fictícia" onBack={returnToTutoringHome}>
               <button
                 onClick={() => {
                   setSeatingVariant((current) => current + 3)

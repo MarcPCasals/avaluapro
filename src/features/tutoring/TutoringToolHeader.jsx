@@ -1,9 +1,9 @@
 import { ArrowLeft } from 'lucide-react'
 import './tutoringOrganization.css'
 
-export function TutoringToolHeader({ title, classLabel, status, onBack, children, className = '' }) {
+export function TutoringToolHeader({ title, sectionId, classLabel, status, onBack, children, className = '' }) {
   return (
-    <header className={`tutoring-tool-header ${className}`.trim()}>
+    <header className={`tutoring-tool-header ${className}`.trim()} data-tutoring-color={sectionId}>
       <button className="tutoring-tool-back" data-tour="tutoring-back" onClick={onBack} type="button" aria-label="Tornar a Tutoria">
         <ArrowLeft aria-hidden="true" size={18} />
         Tutoria

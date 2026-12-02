@@ -7334,7 +7334,7 @@ export function TutoringView({ halfGroupDraftSession }) {
   })
 
   return (
-    <section ref={tutorialRootRef} className={`tutoring-view${organizationTool ? ' organizing-class' : ''}`} data-tour="tutoring-view">
+    <section ref={tutorialRootRef} className={`tutoring-view${organizationTool ? ' organizing-class' : ''}`} data-tour="tutoring-view" data-tutoring-color={organizationTool ? activeRelationshipTool : activePanel}>
       {activePanel === 'home' && (
         <>
           <header className="tutoring-hero" data-tour="tutoring-hero">
@@ -7747,7 +7747,7 @@ export function TutoringView({ halfGroupDraftSession }) {
 
       {activePanel === 'tracking' && (
         <section className="tutorial-tracking-panel" data-tour="tutoring-tracking-panel">
-          <TutoringToolHeader title="Seguiment tutorial" classLabel={activeClass?.name} onBack={returnToTutoringHome}>
+          <TutoringToolHeader sectionId="tracking" title="Seguiment tutorial" classLabel={activeClass?.name} onBack={returnToTutoringHome}>
             <button className="tutoring-tool-primary" type="button" disabled={!classStudents.length} onClick={() => openTrackingAnnotation()}><Plus size={17} /> Nova anotació</button>
           </TutoringToolHeader>
           <nav className="tutoring-view-switch" aria-label="Vistes de seguiment tutorial">
@@ -7993,13 +7993,13 @@ export function TutoringView({ halfGroupDraftSession }) {
           <section className="tutoring-organize" aria-label="Sociometria" data-tour="tutoring-relationship-tools">
             <h2>Sociometria</h2>
             <div className="tutoring-organize-links">
-              <button data-tour="tutoring-tool-sociogram" onClick={() => setActiveRelationshipTool('sociogram')} type="button">
+              <button data-tour="tutoring-tool-sociogram" data-tutoring-color="sociogram" onClick={() => setActiveRelationshipTool('sociogram')} type="button">
                 <Network aria-hidden="true" size={20} />Sociograma
               </button>
-              <button data-tour="tutoring-tool-survey" onClick={() => setActiveRelationshipTool('survey')} type="button">
+              <button data-tour="tutoring-tool-survey" data-tutoring-color="survey" onClick={() => setActiveRelationshipTool('survey')} type="button">
                 <ClipboardList aria-hidden="true" size={20} />Qüestionari sociomètric
               </button>
-              <button data-tour="tutoring-tool-reports" onClick={() => setActiveRelationshipTool('reports')} type="button">
+              <button data-tour="tutoring-tool-reports" data-tutoring-color="reports" onClick={() => setActiveRelationshipTool('reports')} type="button">
                 <FileText aria-hidden="true" size={20} />Informes sociomètrics
               </button>
             </div>
@@ -8011,7 +8011,7 @@ export function TutoringView({ halfGroupDraftSession }) {
               activeRelationshipTool === 'survey' ? 'active' : ''
             }`}
           >
-            <TutoringToolHeader title="Qüestionari sociomètric" classLabel={activeClass?.name} onBack={returnToTutoringHome}>
+            <TutoringToolHeader sectionId="survey" title="Qüestionari sociomètric" classLabel={activeClass?.name} onBack={returnToTutoringHome}>
               <button type="button" onClick={() => setActiveRelationshipTool('sociogram')}>Obrir sociograma</button>
               <ContextualHelp title="Qüestionari sociomètric">Crea un enllaç per recollir les respostes de l’alumnat. També hi pots afegir observacions docents.</ContextualHelp>
             </TutoringToolHeader>
@@ -8312,7 +8312,7 @@ export function TutoringView({ halfGroupDraftSession }) {
               activeRelationshipTool === 'reports' ? 'active' : ''
             }`}
           >
-            <TutoringToolHeader title="Informes sociomètrics" classLabel={activeClass?.name} onBack={returnToTutoringHome}>
+            <TutoringToolHeader sectionId="reports" title="Informes sociomètrics" classLabel={activeClass?.name} onBack={returnToTutoringHome}>
               <button className="tutoring-tool-primary" type="button"
                 disabled={!['teachers', 'quick', 'complete', 'individual', 'comparative'].includes(selectedSociometricReportType)}
                 onClick={() => printSociometricReport()}>
@@ -9310,7 +9310,7 @@ export function TutoringView({ halfGroupDraftSession }) {
               activeRelationshipTool === 'sociogram' ? 'active' : ''
             }`}
           >
-            <TutoringToolHeader title="Sociograma" classLabel={activeClass?.name} onBack={returnToTutoringHome}>
+            <TutoringToolHeader sectionId="sociogram" title="Sociograma" classLabel={activeClass?.name} onBack={returnToTutoringHome}>
               <button type="button" onClick={() => setActiveRelationshipTool('survey')}>Obrir qüestionari</button>
               <button type="button" onClick={() => setActiveRelationshipTool('reports')}>Veure informes</button>
               <ContextualHelp title="Mapa de relacions">Els alumnes amb més integració queden cap al centre del mapa. Selecciona un nom per veure’n els vincles.</ContextualHelp>
@@ -9716,6 +9716,7 @@ export function TutoringView({ halfGroupDraftSession }) {
             } ${!isEditingCooperativeGroups ? 'read-only' : ''} ${selectedCooperativeGroup || cooperativeWorkspacePanel ? 'has-inspector' : ''}`}
           >
             <TutoringToolHeader
+              sectionId="cooperative"
               title="Grups cooperatius"
               classLabel={activeClass?.name}
               status={`${cooperativeVersionStatus} · ${visibleCooperativeGroups.length} grups · ${cooperativeGroupSetAnalysis.totalStudents} alumnes`}
@@ -10712,6 +10713,7 @@ export function TutoringView({ halfGroupDraftSession }) {
             }`}
           >
             <TutoringToolHeader
+              sectionId="seating"
               title="Disposició d’aula"
               classLabel={activeClass?.name}
               status={`${seatingVersionStatus} · ${seatingScopeStatus}`}
