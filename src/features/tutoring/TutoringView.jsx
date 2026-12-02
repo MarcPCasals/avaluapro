@@ -120,6 +120,7 @@ import { TeacherRelationshipReport } from './TeacherRelationsPrintable'
 import { StudentProfileSurveyPanel } from './StudentProfileSurveyPanel'
 import { TutoringCoordinationPanel } from './TutoringCoordinationPanel'
 import { TutorialProfileList } from './TutorialProfileList'
+import { TutorialReportsPanel } from './TutorialReportsPanel'
 import {
   getSavedSeatingAssignments,
   getUnseatedStudentIds,
@@ -4366,7 +4367,6 @@ export function TutoringView({ halfGroupDraftSession }) {
   const criteria = useAvaluaproStore((state) => state.criteria)
   const semesters = useAvaluaproStore((state) => state.semesters)
   const uts = useAvaluaproStore((state) => state.uts)
-  const [semesterReportsOpen, setSemesterReportsOpen] = useState(false)
   const tutorialSemesterReports = useAvaluaproStore(state => state.tutorialSemesterReports)
   const saveTutorialSemesterReports = useAvaluaproStore(state => state.saveTutorialSemesterReports)
   const absenceRecords = useAvaluaproStore(state => state.absenceRecords)
@@ -7347,7 +7347,6 @@ export function TutoringView({ halfGroupDraftSession }) {
               {linkedClassId !== activeClassId && linkedClass?.name && <span>Classe vinculada · {linkedClass.name}</span>}
             </div>
           </header>
-          <GroupToolsMenu onOpen={openOrganizationTool} />
           <TutoringSectionMenu unread={coordinationUnreadCount} onOpen={section => {
             if (section === 'tracking') {
               setTrackingView('group')
@@ -7359,6 +7358,7 @@ export function TutoringView({ halfGroupDraftSession }) {
             setActiveRelationshipTool('')
             setActivePanel(section)
           }} />
+          <GroupToolsMenu onOpen={openOrganizationTool} />
         </>
       )}
 
@@ -12112,104 +12112,115 @@ export function TutoringView({ halfGroupDraftSession }) {
 
       {activePanel === 'profile' && (
         <section className="tutorial-profile-panel" data-tour="tutoring-profile-panel">
-          <article className="tutorial-report-list-card">
-            <div className="tutorial-report-list-heading">
-              <h3>Fitxes individuals</h3>
-              <button type="button" className="secondary-action" disabled={!classStudents.length} onClick={() => setSemesterReportsOpen(true)}>
-                <FileDown aria-hidden="true" size={17} />Informe semestral per a la família
-              </button>
-            </div>
-            <label className="tutorial-report-search">
-              <Search size={17} />
-              <input
-                onChange={(event) => setProfileSearch(event.target.value)}
-                aria-label="Cercar un alumne per preparar l’informe"
-                placeholder="Cercar un alumne"
-                type="search"
-                value={profileSearch}
-              />
-            </label>
-            <details className="tutorial-report-list-filters">
-              <summary>Filtres de la llista{(profileFilter !== 'all' || profileAreaFilter !== 'all' || profileSubjectFilter !== 'all') && ' · actius'}</summary>
-              <div className="tutorial-profile-filter-tabs" aria-label="Filtre d’informes tutorials">
-                <button
-                  aria-pressed={profileFilter === 'priority'}
-                  className={profileFilter === 'priority' ? 'active' : ''}
-                  onClick={() => setProfileFilter('priority')}
-                  type="button"
-                >
-                  Prioritaris
-                </button>
-                <button
-                  aria-pressed={profileFilter === 'not-developed'}
-                  className={profileFilter === 'not-developed' ? 'active' : ''}
-                  onClick={() => setProfileFilter('not-developed')}
-                  type="button"
-                >
-                  No assolides
-                </button>
-                <button
-                  aria-pressed={profileFilter === 'tracking'}
-                  className={profileFilter === 'tracking' ? 'active' : ''}
-                  onClick={() => setProfileFilter('tracking')}
-                  type="button"
-                >
-                  Seguiment
-                </button>
-                <button
-                  aria-pressed={profileFilter === 'all'}
-                  className={profileFilter === 'all' ? 'active' : ''}
-                  onClick={() => setProfileFilter('all')}
-                  type="button"
-                >
-                  Tots
-                </button>
-              </div>
-              <div className="tutorial-profile-scope-filters">
-                <label>
-                  Àrea
-                  <select
-                    onChange={(event) => {
-                      setProfileAreaFilter(event.target.value)
-                      setProfileSubjectFilter('all')
-                    }}
-                    value={profileAreaFilter}
-                  >
-                    <option value="all">Totes les àrees</option>
-                    {SUBJECT_AREAS.filter((area) => area.id !== 'tutorial').map((area) => (
-                      <option key={area.id} value={area.id}>
-                        {area.name}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-                <label>
-                  Assignatura
-                  <select
-                    onChange={(event) => setProfileSubjectFilter(event.target.value)}
-                    value={profileSubjectFilter}
-                  >
-                    <option value="all">Totes les assignatures</option>
-                    {profileSubjectOptions.map((item) => (
-                      <option key={item.subject} value={item.subject}>
-                        {item.subject}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-              </div>
-            </details>
-            {tutorialSummary.studentProfiles.length === 0 ? (
-              <div className="empty-state compact">Afegeix alumnes per començar a preparar informes tutorials.</div>
-            ) : (
-              <TutorialProfileList
-                emptyText="Aquest filtre no té cap alumne ara mateix."
-                onSelectProfile={(row) => setSelectedTutorialProfileId(row.student.id)}
-                rows={tutorialProfileRows}
-                selectedStudentId={selectedTutorialProfileId}
+          <TutorialReportsPanel key={activeClassId}
+            familyReport={(
+              <SemesterReportsWorkspace
+                data={useAvaluaproStore.getState()}
+                getData={() => useAvaluaproStore.getState()}
+                tutorialClass={activeClass}
+                students={classStudents}
+                reports={tutorialSemesterReports}
+                onSaveReports={saveTutorialSemesterReports}
               />
             )}
+            individualProfiles={(
+              <article className="tutorial-report-list-card">
+                <div className="tutorial-report-list-heading">
+                  <h3>Fitxes individuals</h3>
+                </div>
+                <label className="tutorial-report-search">
+                  <Search size={17} />
+                  <input
+                    onChange={(event) => setProfileSearch(event.target.value)}
+                    aria-label="Cercar un alumne per preparar l’informe"
+                    placeholder="Cercar un alumne"
+                    type="search"
+                    value={profileSearch}
+                  />
+                </label>
+                <details className="tutorial-report-list-filters">
+                  <summary>Filtres de la llista{(profileFilter !== 'all' || profileAreaFilter !== 'all' || profileSubjectFilter !== 'all') && ' · actius'}</summary>
+                  <div className="tutorial-profile-filter-tabs" aria-label="Filtre d’informes tutorials">
+                    <button
+                      aria-pressed={profileFilter === 'priority'}
+                      className={profileFilter === 'priority' ? 'active' : ''}
+                      onClick={() => setProfileFilter('priority')}
+                      type="button"
+                    >
+                      Prioritaris
+                    </button>
+                    <button
+                      aria-pressed={profileFilter === 'not-developed'}
+                      className={profileFilter === 'not-developed' ? 'active' : ''}
+                      onClick={() => setProfileFilter('not-developed')}
+                      type="button"
+                    >
+                      No assolides
+                    </button>
+                    <button
+                      aria-pressed={profileFilter === 'tracking'}
+                      className={profileFilter === 'tracking' ? 'active' : ''}
+                      onClick={() => setProfileFilter('tracking')}
+                      type="button"
+                    >
+                      Seguiment
+                    </button>
+                    <button
+                      aria-pressed={profileFilter === 'all'}
+                      className={profileFilter === 'all' ? 'active' : ''}
+                      onClick={() => setProfileFilter('all')}
+                      type="button"
+                    >
+                      Tots
+                    </button>
+                  </div>
+                  <div className="tutorial-profile-scope-filters">
+                    <label>
+                      Àrea
+                      <select
+                        onChange={(event) => {
+                          setProfileAreaFilter(event.target.value)
+                          setProfileSubjectFilter('all')
+                        }}
+                        value={profileAreaFilter}
+                      >
+                        <option value="all">Totes les àrees</option>
+                        {SUBJECT_AREAS.filter((area) => area.id !== 'tutorial').map((area) => (
+                          <option key={area.id} value={area.id}>
+                            {area.name}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                    <label>
+                      Assignatura
+                      <select
+                        onChange={(event) => setProfileSubjectFilter(event.target.value)}
+                        value={profileSubjectFilter}
+                      >
+                        <option value="all">Totes les assignatures</option>
+                        {profileSubjectOptions.map((item) => (
+                          <option key={item.subject} value={item.subject}>
+                            {item.subject}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                  </div>
+                </details>
+                {tutorialSummary.studentProfiles.length === 0 ? (
+                  <div className="empty-state compact">Afegeix alumnes per començar a preparar informes tutorials.</div>
+                ) : (
+                  <TutorialProfileList
+                    emptyText="Aquest filtre no té cap alumne ara mateix."
+                    onSelectProfile={(row) => setSelectedTutorialProfileId(row.student.id)}
+                    rows={tutorialProfileRows}
+                    selectedStudentId={selectedTutorialProfileId}
+                  />
+            )}
           </article>
+            )}
+          />
         </section>
       )}
 
@@ -12226,12 +12237,6 @@ export function TutoringView({ halfGroupDraftSession }) {
             </div>
           </section>
         )
-      )}
-
-      {semesterReportsOpen && (
-        <Modal title="Informe semestral · Reunió amb la família" size="xl" panelClassName="semester-report-panel" onClose={() => setSemesterReportsOpen(false)}>
-          <SemesterReportsWorkspace key={activeClassId} data={useAvaluaproStore.getState()} getData={() => useAvaluaproStore.getState()} tutorialClass={activeClass} students={classStudents} reports={tutorialSemesterReports} onSaveReports={saveTutorialSemesterReports} />
-        </Modal>
       )}
 
       {selectedTutorialProfile && (

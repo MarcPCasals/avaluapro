@@ -18,16 +18,21 @@
   text-align: start;
   cursor: pointer;
 }
-.tutoring-sections-menu > button:hover, .tutoring-inline-action:hover { background: #edf5f4; }
-.tutoring-sections-menu svg { flex-shrink: 0; color: #216a64; }
+.tutoring-sections-menu > button { background: #eee6ff; border-color: #c9b4ed; color: #48247c; }
+.tutoring-sections-menu > button:hover { background: #e1d3f8; border-color: #a380cf; }
+.tutoring-inline-action:hover { background: #edf5f4; }
+.tutoring-sections-menu svg { flex-shrink: 0; color: #67359f; }
 .tutoring-sections-menu > button:focus-visible, .tutoring-inline-action:focus-visible { outline: 3px solid #17645d; outline-offset: 2px; }
 .tutoring-sync-notice { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; padding: 9px 14px; background: #fff6df; color: #714909; border-radius: 8px; }
 .tutoring-sharing { padding: 10px 14px; border: 1px solid #d9e2e5; border-radius: 8px; background: white; }
-.tutoring-sharing > summary, .coordination-new > summary { cursor: pointer; font-weight: 650; padding-block: 7px; }
+.tutoring-sharing > summary { cursor: pointer; font-weight: 650; padding-block: 7px; }
 .tutoring-sharing .tutoring-hero-share-controls { justify-content: flex-start; margin-block: 8px; }
-.coordination-new { padding: 6px 14px; background: #fff; border: 1px solid #d9e2e5; border-radius: 8px; }
-.coordination-new:not([open]) > .coordination-composer { display: none; }
+.coordination-new { min-width: 0; }
 .tutoring-home-context { display: grid; gap: 2px; color: #334e56; }
 .tutoring-view > .tutoring-hero { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; }
 .tutoring-home-context span { font-size: .85rem; }
 .tutorial-sociogram-disclosure > summary { display: list-item; min-height: 44px; padding: 11px 14px; color: #233d44; font-weight: 650; cursor: pointer; }
+.tutorial-reports-workspace { display: grid; gap: 16px; min-width: 0; }
+.tutorial-reports-workspace > [hidden] { display: none; }
+.tutorial-family-reports { display: grid; gap: 14px; min-width: 0; }
+.tutorial-family-reports > h3 { margin: 0; color: #293947; font-size: 1.1rem; }

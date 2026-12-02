@@ -3,12 +3,12 @@ import { TutoringToolHeader } from './TutoringToolHeader'
 import './tutoringSections.css'
 
 const sections = [
+  { id: 'coordination', title: 'Coordinació', icon: MessageCircle },
   { id: 'evaluation', title: 'Avaluació tutorial', icon: BookOpenCheck },
   { id: 'tracking', title: 'Seguiment tutorial', icon: ClipboardList },
   { id: 'profile', title: 'Informes tutorials', icon: FileText },
   { id: 'relationships', title: 'Relacions i grups', icon: Network },
   { id: 'student-data', title: 'Dades de l’alumnat', icon: ContactRound },
-  { id: 'coordination', title: 'Coordinació', icon: MessageCircle },
   { id: 'tutorial-planning', title: 'Programació de tutoria', icon: BookOpenText },
 ]
 

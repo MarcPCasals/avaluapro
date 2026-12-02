@@ -355,8 +355,7 @@ export function TutoringCoordinationPanel({ activeClass, students = [] }) {
       )}
       {notice && <div className="coordination-notice" role="status"><Check size={16} /> {notice}</div>}
 
-      <details className="coordination-new">
-        <summary>Escriure un missatge o recordatori</summary>
+      <section className="coordination-new" aria-label="Escriure un missatge o recordatori">
         <form className="coordination-composer" onSubmit={handleSubmit}>
           <div className="coordination-composer-heading">
             <div className="coordination-kind-switch" role="group" aria-label="Tipus d’informació">
@@ -421,7 +420,7 @@ export function TutoringCoordinationPanel({ activeClass, students = [] }) {
             )}
           </div>
         </form>
-      </details>
+      </section>
 
       <nav className="coordination-view-switch" aria-label="Organització dels missatges">
         <button aria-pressed={view === 'inbox'} className={view === 'inbox' ? 'active' : ''} onClick={() => setView('inbox')} type="button">

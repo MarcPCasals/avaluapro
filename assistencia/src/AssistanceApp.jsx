@@ -1,7 +1,8 @@
 import { buildSyntheticSociometricSummary } from './syntheticSociometricSummary.js'
 import { TutoringSectionMenu, TutoringSectionHeader } from '../../src/features/tutoring/TutoringSectionMenu'
 import { CooperativeRosterLegend } from '../../src/features/tutoring/CooperativeRosterSignals'
-import { TutorialPanelsFixture } from './TutorialPanelsFixture'
+import { TutorialPanelsFixture, TutorialFamilyReportFixture } from './TutorialPanelsFixture'
+import { TutorialReportsPanel } from '../../src/features/tutoring/TutorialReportsPanel'
 import { SeatingNextNotes } from '../../src/features/tutoring/SeatingNextNotes.jsx'
 import { EvaluationActionsDemo } from './EvaluationActionsDemo.jsx'
 import { TransversalEvaluationDemo } from './TransversalEvaluationDemo.jsx'
@@ -624,8 +625,8 @@ function AssistanceApp() {
         </div>}
 
         {activeSurface === 'tutoring' && <>
-          <GroupToolsMenu onOpen={openOrganizationTool} />
           <TutoringSectionMenu available={['evaluation', 'tracking', 'profile', 'student-data']} onOpen={openTutorialSection} />
+          <GroupToolsMenu onOpen={openOrganizationTool} />
         </>}
         {activeSurface === 'overview' && <div className="assistance-quick-actions" aria-label="Canvis sintètics ràpids">
           <span>Prova segura sobre la primera fila visible:</span>
@@ -915,8 +916,11 @@ function AssistanceApp() {
             ) : <h3>Selecciona un alumne fictici</h3>}
             <p>Sense qüestionaris públics, enllaços, respostes reals, notes lliures ni sincronització.</p>
           </aside>
-        </div> : <div className="assistance-tutoring-layout">
+        </div> : <div className="tutorial-profile-panel">
           <TutoringSectionHeader sectionId="profile" classLabel={activeClass.name} onBack={returnToTutoringHome} />
+          <TutorialReportsPanel key={activeClassId}
+            familyReport={<TutorialFamilyReportFixture students={activeClassStudents} classLabel={activeClass.name} />}
+            individualProfiles={<div className="assistance-tutoring-layout">
           <article className="assistance-tutoring-card">
             <div className="assistance-tutoring-heading">
               <div>
@@ -979,6 +983,8 @@ function AssistanceApp() {
               </>
             )}
           </aside>
+            </div>}
+          />
         </div>}
       </section>
     </main>

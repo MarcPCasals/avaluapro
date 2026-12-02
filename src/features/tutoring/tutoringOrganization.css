@@ -1,9 +1,9 @@
 .tutoring-organize {
   padding: 16px;
-  border: 1px solid #d9e2e5;
+  border: 1px solid #d6c6ed;
   border-radius: 12px;
-  background: white;
-  color: #172e35;
+  background: #faf7ff;
+  color: #48247c;
 }
 .tutoring-organize h2 {
   margin: 0 0 12px;
@@ -37,11 +37,18 @@
   justify-content: flex-start;
   min-height: 51px;
   padding-inline: 15px;
+  border-color: #c9b4ed;
+  background: #eee6ff;
+  color: #48247c;
 }
-.tutoring-organize-links svg { color: #216a64; flex-shrink: 0; }
-.tutoring-organize-links button:hover,
-.tutoring-tool-actions button:not(:disabled):hover,
-.tutoring-tool-header .tutoring-tool-back:hover { background: #edf5f4; }
+.tutoring-organize-links svg { color: currentColor; flex-shrink: 0; }
+.tutoring-organize-links button:hover { background: #e1d3f8; border-color: #a380cf; }
+.tutorial-relationships-panel .tutoring-organize { background: #fffdf4; border-color: #e4cf89; color: #60460a; }
+.tutorial-relationships-panel .tutoring-organize-links button { background: #fff3c3; border-color: #dcc16d; color: #60460a; }
+.tutorial-relationships-panel .tutoring-organize-links button:hover { background: #ffe99c; }
+.tutoring-tool-actions button:not(:disabled):hover { background: #edf5f4; }
+.tutoring-tool-header .tutoring-tool-back { min-height: 46px; background: #171923; border-color: #171923; color: #fff; }
+.tutoring-tool-header .tutoring-tool-back:hover { background: #303340; border-color: #303340; }
 .tutoring-tool-header,
 .tutoring-view.organizing-class .tutoring-tool-header {
   display: flex;
@@ -53,8 +60,8 @@
   grid-column: 1 / -1;
   margin: 0;
   padding: 12px 16px;
-  background: #fff;
-  border-bottom: 1px solid #dae3e6;
+  background: #faf7ff;
+  border-bottom: 1px solid #d6c6ed;
   color: #182d33;
 }
 .tutoring-tool-title { flex: 1 1 180px; min-width: 0; }
@@ -105,9 +112,9 @@
   justify-self: start;
   gap: 2px;
   padding: 3px;
-  border: 1px solid #cbd9da;
+  border: 1px solid #e0c877;
   border-radius: 10px;
-  background: #f2f6f6;
+  background: #fff8df;
 }
 .tutoring-view-switch button {
   min-height: 44px;
@@ -115,11 +122,12 @@
   border: 1px solid transparent;
   border-radius: 7px;
   background: transparent;
-  color: #344b52;
+  color: #60460a;
   font: inherit;
   font-size: .9rem;
   font-weight: 650;
   cursor: pointer;
 }
-.tutoring-view-switch button[aria-pressed="true"] { background: #fff; border-color: #9cbcb6; color: #11584e; }
+.tutoring-view-switch button:hover { background: #ffefb6; }
+.tutoring-view-switch button[aria-pressed="true"] { background: #f7d773; border-color: #b79030; color: #4c3506; }
 .tutoring-view-switch button:focus-visible { outline: 3px solid #17645d; outline-offset: 2px; }

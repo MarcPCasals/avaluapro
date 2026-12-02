@@ -46,6 +46,16 @@ test('presenta una sola actuació per anotació i mostra també alumnes sense re
   assert.match(html, /Nova anotació per a Alumne B fictici/)
 })
 
+test('Informes tutorials obre la reunió amb les famílies i reserva les fitxes individuals a la seva pestanya', async () => {
+  const html = await render('TutorialReportsPanel', {
+    familyReport: createElement('button', null, 'Preparar vista prèvia'),
+    individualProfiles: createElement('p', null, 'Llista de fitxes individuals'),
+  })
+  assert.match(html, /aria-pressed="true"[^>]*>Reunió amb les famílies/)
+  assert.match(html, /<section class="tutorial-family-reports"[^>]*>[^]*Preparar vista prèvia/)
+  assert.match(html, /<div hidden=""><p>Llista de fitxes individuals<\/p><\/div>/)
+})
+
 test('crear una anotació sense destinatari demana triar-lo i manté Desar desactivat', async () => {
   const html = await render('TutorialTrackingAnnotationEditor', { students, today, onSave: noop, onClose: noop })
   assert.match(html, /<option value="" selected="">Tria un alumne/)

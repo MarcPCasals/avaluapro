@@ -212,10 +212,12 @@ button:disabled {
 
 .assistance-toolbar-groups {
   display: grid;
+  min-width: 0;
   gap: 8px;
 }
 
 .assistance-view-tabs {
+  flex-wrap: wrap;
   gap: 6px;
 }
 

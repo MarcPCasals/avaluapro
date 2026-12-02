@@ -9,10 +9,32 @@ import { TutorialTrackingOverview } from '../../src/features/tutoring/TutorialTr
 import { TutorialTrackingAnnotationEditor } from '../../src/features/tutoring/TutorialTrackingAnnotationEditor'
 import { getRecordTypeMeta } from '../../src/features/tutoring/tutorialTracking'
 import { TutoringToolHeader } from '../../src/features/tutoring/TutoringToolHeader'
+import { SemesterReportsWorkspace } from '../../src/features/tutoring/semesterReports/SemesterReportsWorkspace'
+import { prepareSemesterReportVersion } from '../../src/features/tutoring/semesterReports/semesterReport.js'
 
 const fixtureDate = '2026-10-08'
 const editableGrades = ['A', 'B', 'C', 'D']
 const grades = GRADE_OPTIONS.filter(Boolean)
+
+export function TutorialFamilyReportFixture({ students, classLabel }) {
+  const [reports, setReports] = useState([])
+  const tutorialClass = { id: 'synthetic-family-tutoring', name: classLabel, subject: 'Tutoria', tutorialLinkedClassId: 'synthetic-family-class' }
+  const people = students.map(student => ({ ...student, classId: 'synthetic-family-class' }))
+  const data = {
+    classes: [tutorialClass, { id: 'synthetic-family-class', name: '1r fictici', subject: 'Matemàtiques' }],
+    students: people,
+    tutorialMarks: people.map(student => ({
+      id: `synthetic-family-mark-${student.id}`, classId: tutorialClass.id, studentId: student.id,
+      subject: 'Matemàtiques', competencyKey: 'Matemàtiques__c1', value: student.evaluation,
+    })),
+  }
+  return <SemesterReportsWorkspace data={data} tutorialClass={tutorialClass} students={people} reports={reports}
+    onSaveReports={async drafts => {
+      const versions = drafts.map(draft => prepareSemesterReportVersion(draft, reports, crypto.randomUUID()))
+      setReports(current => [...current, ...versions])
+      return versions
+    }} />
+}
 
 export function TutorialPanelsFixture({ screen, students, classLabel, onBack, onReports, onGrade, addedRecords, onAddRecord, absenceRecords, recordChanges, onUpdateRecord, onDeleteRecord }) {
   const [selectedId, setSelectedId] = useState('')
